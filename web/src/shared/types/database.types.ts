@@ -364,6 +364,7 @@ export type Database = {
           package_size: number | null;
           package_unit: Database['public']['Enums']['product_unit'] | null;
           product_family_id: string | null;
+          product_url: string | null;
           product_variant_id: string | null;
           protein_g: number | null;
           raw_import_json: Json | null;
@@ -399,6 +400,7 @@ export type Database = {
           package_size?: number | null;
           package_unit?: Database['public']['Enums']['product_unit'] | null;
           product_family_id?: string | null;
+          product_url?: string | null;
           product_variant_id?: string | null;
           protein_g?: number | null;
           raw_import_json?: Json | null;
@@ -434,6 +436,7 @@ export type Database = {
           package_size?: number | null;
           package_unit?: Database['public']['Enums']['product_unit'] | null;
           product_family_id?: string | null;
+          product_url?: string | null;
           product_variant_id?: string | null;
           protein_g?: number | null;
           raw_import_json?: Json | null;

@@ -53,6 +53,10 @@ function Section({ title, children }: Readonly<{ title: string; children: React.
   );
 }
 
+function hostnameOf(url: string): string {
+  return URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, '') : url;
+}
+
 function IdentityFacts({ product }: Readonly<{ product: PackagedProductRow }>) {
   const size =
     product.package_size != null && product.package_unit != null
@@ -90,6 +94,21 @@ function IdentityFacts({ product }: Readonly<{ product: PackagedProductRow }>) {
         <>
           <dt className="text-slate-600">Органічний</dt>
           <dd className="text-slate-900">{product.is_organic ? 'так' : 'ні'}</dd>
+        </>
+      ) : null}
+      {product.product_url ? (
+        <>
+          <dt className="text-slate-600">Сторінка товару</dt>
+          <dd className="break-all">
+            <a
+              href={product.product_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-teal-700 underline"
+            >
+              {hostnameOf(product.product_url)}
+            </a>
+          </dd>
         </>
       ) : null}
       <dt className="text-slate-600">Додано</dt>

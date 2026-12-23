@@ -36,6 +36,8 @@ export type PackagedProductRow = {
   allergen_traces: EuAllergen[];
   ingredients_text: string | null;
   notes: string | null;
+  /** Page of the product at a retailer or maker (https). */
+  product_url: string | null;
   /** Reasons the card needs a manual check; empty means nothing to verify (ADR-0030). */
   review_notes: string[];
   /** «Інше»: label facts without a column of their own, key -> text (ADR-0035). */

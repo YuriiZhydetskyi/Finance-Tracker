@@ -499,6 +499,12 @@ export function addPackagedProductInvariantIssues(
   }
 }
 
+// Rendered as a link, so nothing but https; mirrors the CHECK on packaged_products.
+const PRODUCT_URL_SCHEMA = z
+  .string()
+  .trim()
+  .regex(/^https:\/\/\S+$/, 'product_url must be an https address');
+
 export const PackagedProductSchema = z
   .object({
     ...ProductClassificationColumnsSchema.shape,
@@ -518,6 +524,7 @@ export const PackagedProductSchema = z
     allergen_traces: z.array(EU_ALLERGEN_SCHEMA),
     ingredients_text: z.string().nullable(),
     notes: z.string().nullable(),
+    product_url: PRODUCT_URL_SCHEMA.nullable(),
     review_notes: REVIEW_NOTES_SCHEMA,
     attributes: PRODUCT_ATTRIBUTES_SCHEMA,
     import_source: PACKAGED_PRODUCT_IMPORT_SOURCE_SCHEMA,
@@ -577,6 +584,7 @@ export const PackagedProductInputSchema = z.object({
   allergen_traces: z.array(EU_ALLERGEN_SCHEMA).optional(),
   ingredients_text: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
+  product_url: z.string().nullable().optional(),
   review_notes: z.array(z.string()).optional(),
   attributes: z.record(z.string(), z.string()).optional(),
   import_source: PACKAGED_PRODUCT_IMPORT_SOURCE_SCHEMA.optional(),
@@ -687,6 +695,10 @@ export const PackagedProductImportSchema = z.object({
   allergen_traces: z.array(z.string()).nullable().optional(),
   ingredients_text: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
+  product_url: z
+    .union([z.literal(''), PRODUCT_URL_SCHEMA])
+    .nullable()
+    .optional(),
   review_notes: IMPORT_REVIEW_NOTES_SCHEMA,
   attributes: IMPORT_ATTRIBUTES_SCHEMA,
 });
