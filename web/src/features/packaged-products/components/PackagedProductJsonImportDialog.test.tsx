@@ -84,6 +84,7 @@ function existingRow(overrides: Partial<PackagedProductListRow>): PackagedProduc
     allergen_traces: [],
     ingredients_text: null,
     notes: null,
+    product_url: null,
     review_notes: [],
     attributes: {},
     import_source: 'manual',

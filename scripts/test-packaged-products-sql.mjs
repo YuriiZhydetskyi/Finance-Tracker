@@ -96,6 +96,7 @@ try {
     '20261026190000_packaged_product_review_notes.sql',
     '20261027090000_packaging_queue_deposits_and_recency.sql',
     '20261030110000_packaged_product_attributes.sql',
+    '20261222120000_packaged_product_url.sql',
   ]) {
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8'),
@@ -119,6 +120,19 @@ try {
     { relname: 'packaged_product_photos', relrowsecurity: true, has_allowlist_policy: true },
     { relname: 'packaged_products', relrowsecurity: true, has_allowlist_policy: true },
   ]);
+
+  // ── product_url is rendered as a link: https or nothing ──────────────────
+  for (const [id, url] of [
+    ['pp-url-http', 'http://example.com/p'],
+    ['pp-url-script', 'javascript:alert(1)'],
+    ['pp-url-space', 'https://example.com/a b'],
+  ]) {
+    await expectFailure(
+      `insert into public.packaged_products (id, name, category, product_url)
+       values ('${id}', '${id}', 'Інше', '${url}')`,
+      /packaged_products_product_url_https/,
+    );
+  }
 
   // ── Barcode: nullable, unique only among non-null ────────────────────────
   await db.exec(`

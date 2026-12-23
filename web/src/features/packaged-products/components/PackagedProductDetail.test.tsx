@@ -87,6 +87,7 @@ function product(
     allergen_traces: [],
     ingredients_text: null,
     notes: null,
+    product_url: null,
     review_notes,
     attributes: {},
     import_source: 'manual-json',
@@ -176,6 +177,24 @@ describe('PackagedProductDetail review notes', () => {
     mocks.updateState.error = new Error('RLS denied');
     render(<PackagedProductDetail id="01JAAAAAAAAAAAAAAAAAAAAAAA" />);
     expect(screen.getByText(/Не вдалося оновити примітки/)).toBeInTheDocument();
+  });
+});
+
+describe('PackagedProductDetail product page', () => {
+  it('links to the page at the retailer, showing only its host', () => {
+    mocks.product.current = product([], {
+      product_url: 'https://www.aldi-sued.de/produkt/000000000000675108',
+    });
+    render(<PackagedProductDetail id="01JAAAAAAAAAAAAAAAAAAAAAAA" />);
+    const link = screen.getByRole('link', { name: 'aldi-sued.de' });
+    expect(link).toHaveAttribute('href', 'https://www.aldi-sued.de/produkt/000000000000675108');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('shows no row for a card without a page', () => {
+    mocks.product.current = product([]);
+    render(<PackagedProductDetail id="01JAAAAAAAAAAAAAAAAAAAAAAA" />);
+    expect(screen.queryByText('Сторінка товару')).not.toBeInTheDocument();
   });
 });
 

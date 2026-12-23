@@ -34,6 +34,7 @@ function row(id: string, name: string, review_notes: string[]): PackagedProductL
     allergen_traces: [],
     ingredients_text: null,
     notes: null,
+    product_url: null,
     review_notes,
     attributes: {},
     import_source: 'manual-json',
