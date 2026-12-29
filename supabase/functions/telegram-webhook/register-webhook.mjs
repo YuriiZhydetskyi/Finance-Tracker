@@ -13,8 +13,13 @@ import { webhookSecret } from './webhook-secret.ts';
 const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
 const projectUrl = (process.argv[2] ?? process.env.VITE_SUPABASE_URL ?? '').replace(/\/$/, '');
 
+// Telegram's answers are printed too: keep each on one line of the terminal.
+function oneLine(text) {
+  return String(text).replace(/[\n\r]/g, ' ');
+}
+
 function fail(message) {
-  console.error(message);
+  console.error(oneLine(message));
   process.exit(1);
 }
 
@@ -51,5 +56,7 @@ await call('setWebhook', {
   drop_pending_updates: true,
 });
 const info = await call('getWebhookInfo', {});
-console.log(`Webhook of @${bot.username} is set: ${info.url}`);
-if (info.last_error_message) console.log(`Last delivery error: ${info.last_error_message}`);
+console.log(oneLine(`Webhook of @${bot.username} is set: ${info.url}`));
+if (info.last_error_message) {
+  console.log(oneLine(`Last delivery error: ${info.last_error_message}`));
+}

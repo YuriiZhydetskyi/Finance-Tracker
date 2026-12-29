@@ -75,7 +75,18 @@ export function fakeDeps(
   const query = (table: string) => {
     const filters: [string, unknown][] = [];
     const orders: string[] = [];
-    const chain = {
+    const run = (): Result => {
+      const source = tables[table];
+      if (source instanceof DbFailure) return { data: null, error: source };
+      return {
+        data: (source ?? [])
+          .filter((row) => filters.every(([column, value]) => row[column] === value))
+          .sort((a, b) => compareRows(a, b, orders)),
+        error: null,
+      };
+    };
+    // Runs a microtask later, when the whole chain of filters has been called.
+    const chain = Object.assign(Promise.resolve().then(run), {
       select: () => chain,
       order: (column: string) => {
         orders.push(column);
@@ -86,20 +97,7 @@ export function fakeDeps(
         filters.push([column, value]);
         return chain;
       },
-      then: (resolve: (result: Result) => unknown) => {
-        const source = tables[table];
-        return Promise.resolve(
-          source instanceof DbFailure
-            ? { data: null, error: source }
-            : {
-                data: (source ?? [])
-                  .filter((row) => filters.every(([column, value]) => row[column] === value))
-                  .sort((a, b) => compareRows(a, b, orders)),
-                error: null,
-              },
-        ).then(resolve);
-      },
-    };
+    });
     return chain;
   };
 

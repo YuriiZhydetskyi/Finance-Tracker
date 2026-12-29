@@ -21,12 +21,13 @@ const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const one = (sql, params = []) => scalar(db, sql, params);
 const as = async (email, sql, params = []) => (await asUser(db, email, sql, params)).rows;
 
-async function expectFailure(promise, { code, message }) {
-  await assert.rejects(promise, (error) => {
+async function expectFailure(promise, { code, message }, why) {
+  const check = (error) => {
     if (code) assert.equal(error.code, code, `${error.code}: ${error.message}`);
     if (message) assert.match(String(error.message), message);
     return true;
-  });
+  };
+  await assert.rejects(promise, check, why);
 }
 
 async function asServiceRole(sql, params = []) {
@@ -326,7 +327,7 @@ try {
     [{ status: 'bought' }, 'bought without a time'],
   ];
   for (const [fields, why] of invalid) {
-    await expectFailure(addItem(fields), { code: '23514', message: undefined }, why);
+    await expectFailure(addItem(fields), { code: '23514' }, why);
   }
   await expectFailure(
     as(
@@ -887,7 +888,7 @@ try {
 
     // The overview shape other parts rely on.
     const page = await overview();
-    assert.deepEqual(Object.keys(page).sort(), [
+    const keys = [
       'advice',
       'generated_at',
       'hours_exceptions',
@@ -895,7 +896,8 @@ try {
       'opening_hours',
       'preferences',
       'stores',
-    ]);
+    ];
+    assert.deepEqual(new Set(Object.keys(page)), new Set(keys));
     assert.deepEqual(page.stores, ['ALDI SÜD', 'REWE', 'Netto']);
     assert.deepEqual(row.link, { kind: 'family', name: 'Кава', store: null });
     assert.deepEqual([row.status, row.previous_status, row.bought_receipt], ['needed', null, null]);

@@ -20,7 +20,8 @@ function client(status: number, body: unknown) {
 /** What Telegram counts against its limit: the text left after parsing the markup. */
 function visibleText(html: string): string {
   return html
-    .replace(/<[^>]+>/g, '')
+    .split(/<[^>]+>/)
+    .join('')
     .replaceAll('&lt;', '<')
     .replaceAll('&gt;', '>')
     .replaceAll('&quot;', '"')
