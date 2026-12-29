@@ -23,6 +23,12 @@ Scheduled background worker з ADR-0016. Браузер його напряму 
 - Виправлений користувачем JSON з `needs_review` повертається в ту саму PGMQ-чергу без нового
   provider call. Worker порівнює його з попереднім total/article-count baseline, повторює
   evidence та arithmetic gates і записує окремий `manual_json` attempt.
+- Документи з Gmail і Drive типово чекають у статусі `awaiting_agent` (ADR-0036) і до воркера не
+  потрапляють. JSON, який надіслав Claude (`agent_submitted_at`), проходить той самий шлях
+  `manual_json` без provider call; attempt має `settings.source = 'agent_submission'`.
+- Вимога доказу для кожного рядка знімається лише для надісланого JSON із замовленням Amazon: без
+  файла або коли збережений текст листа містить той самий номер замовлення й суму
+  (`allowsStructuredOrder` у `job-context.ts`). Для скану, PDF і відповіді API-моделі винятку немає.
 - `finalize_receipt_import` зберігає кілька таблиць в одній Postgres-транзакції.
 - Точний збіг date/time/currency/total автоматично прив’язується до наявного чека; ширші
   duplicate-кандидати лишаються на ручну перевірку.

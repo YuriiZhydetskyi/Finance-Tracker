@@ -101,7 +101,7 @@ export async function processJob(deps: WorkerDeps, job: Job): Promise<JobResult>
     requireIndependentCheckWhenQueued(run, context, parsed, obtained.seeded);
 
     const finalEvidence = auditReceiptEvidence(parsed, {
-      allowStructuredAmazonOrder: context.structuredPastedOrder,
+      allowStructuredAmazonOrder: context.structuredOrderAllowed,
     });
     if (!finalEvidence.ok) {
       const message = joinReviewMessages(
@@ -164,11 +164,16 @@ async function obtainParsedDocument(run: JobRun, context: JobContext): Promise<O
   let parsed: BulkParsedDocument;
 
   if (manualSubmission) {
+    const submittedBy = importFile.agent_submitted_at ? 'agent' : 'user';
     run.manualAttempt = await run.attempts.startAttempt(job, run.analysisRun, 'manual_json', null, {
-      source: 'user_submission',
+      source: `${submittedBy}_submission`,
     });
     try {
-      parsed = validateManualReceiptSubmission(importFile.manual_json, importFile.parsed_json);
+      parsed = validateManualReceiptSubmission(
+        importFile.manual_json,
+        importFile.parsed_json,
+        submittedBy,
+      );
     } catch (error) {
       const message =
         error instanceof Error ? error.message.slice(0, 1000) : 'Ручний JSON невалідний.';
@@ -218,7 +223,7 @@ function requireIndependentCheckWhenQueued(
   const { job } = run;
   const firstArithmetic = checkReceiptArithmetic(parsed);
   const firstEvidence = auditReceiptEvidence(parsed, {
-    allowStructuredAmazonOrder: context.structuredPastedOrder,
+    allowStructuredAmazonOrder: context.structuredOrderAllowed,
   });
   if (
     !context.manualSubmission &&

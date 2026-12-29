@@ -17,6 +17,7 @@ export type ImportFile = {
   force_receipt: boolean;
   manual_json: unknown;
   parsed_json: unknown;
+  agent_submitted_at: string | null;
 };
 export type AttemptStage =
   | 'primary_parse'

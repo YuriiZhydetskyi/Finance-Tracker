@@ -2,6 +2,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { routeTree } from '@/routeTree.gen';
+import { PRELOAD_ROUTE_TIMEOUT_MS, preloadRoute } from '@/test/preload-route';
 import type * as PackagedProducts from '@/features/packaged-products';
 import type { PackagedProductListRow } from '@/features/packaged-products';
 
@@ -57,6 +58,8 @@ const queue = vi.hoisted(() => ({
   candidateCalls: [] as { query?: string; lastPurchasedSince?: string | undefined }[],
   skippedRows: [] as unknown[],
   skipMutate: vi.fn(),
+  photoRequests: [] as unknown[],
+  dismissMutate: vi.fn(),
 }));
 
 vi.mock('@/shared/lib/supabase-client', () => ({ supabase: {} }));
@@ -100,6 +103,8 @@ vi.mock('@/features/packaged-products', async (importOriginal) => {
     useSavePackagedProductsMutation: () => idle,
     useLinkStoreProductMutation: () => idle,
     useSkipPackagingMutation: () => ({ ...idle, mutate: queue.skipMutate }),
+    usePhotoRequests: () => ({ data: queue.photoRequests, isError: false }),
+    useDismissPhotoRequestMutation: () => ({ ...idle, mutate: queue.dismissMutate }),
     useSkippedPackagingProducts: () => ({
       data: queue.skippedRows,
       isPending: false,
@@ -126,6 +131,8 @@ async function openCatalogue(url: string) {
   await screen.findByRole('heading', { name: 'Пакований товар' });
   return router;
 }
+
+beforeAll(() => preloadRoute('/packaged-products'), PRELOAD_ROUTE_TIMEOUT_MS);
 
 describe('/packaged-products catalogue review filter', () => {
   const catalogue = [...PRODUCTS];
@@ -318,5 +325,33 @@ describe('/packaged-products «Без упаковки» tab', () => {
 
     expect(await screen.findByText('Von Hand')).toBeInTheDocument();
     expect(screen.queryByText('Bananen')).not.toBeInTheDocument();
+  });
+});
+
+describe('/packaged-products photo requests', () => {
+  afterEach(() => {
+    queue.photoRequests = [];
+  });
+
+  it('shows what to photograph above the queue, and lets it be dismissed', async () => {
+    queue.photoRequests = [
+      {
+        id: 'r1',
+        product_name: 'Butterkeks',
+        store: 'Shop A',
+        reason: 'Немає складу',
+        requested_shots: ['ingredients'],
+        created_at: '2026-12-29T10:00:00Z',
+      },
+    ];
+    await openCatalogue('/packaged-products');
+    fireEvent.click(await screen.findByRole('button', { name: 'Не треба фото: Butterkeks' }));
+    expect(queue.dismissMutate).toHaveBeenCalledExactlyOnceWith('r1');
+  });
+
+  it('keeps the catalogue free of it', async () => {
+    queue.photoRequests = [{ id: 'r1', product_name: 'Butterkeks', requested_shots: [] }];
+    await openCatalogue('/packaged-products?tab=catalogue');
+    expect(screen.queryByText(/Сфотографувати/)).not.toBeInTheDocument();
   });
 });

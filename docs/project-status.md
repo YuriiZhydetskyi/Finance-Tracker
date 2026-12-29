@@ -2,6 +2,29 @@
 
 > Точка входу для нової сесії. Коротко: що є, що далі, на що дивитись першим. Оновлюється у кінці кожної фази.
 
+## Claude опрацьовує чеки, Telegram і список покупок (2026-12-29)
+
+Гілка `claude/household-agent`, ADR [0036](decisions/0036-claude-reads-automatic-receipts.md),
+[0037](decisions/0037-agent-door.md), [0038](decisions/0038-telegram-notifications-and-claude-wakeup.md),
+[0039](decisions/0039-shopping-list.md).
+
+- **Надходження.** Apps Script раз на 5 хвилин бере нове з Gmail і двох папок Drive. Чеки чекають у
+  статусі `awaiting_agent` і не йдуть до платного API; наявні підключення після міграції теж
+  переходять у цей режим. Інструкція: [gmail-import.md](gmail-import.md).
+- **Двері для агента.** Функція `agent-api`, CLI `tools/agent/ft.mjs`, п’ять скілів у
+  `.claude/skills`, блок «Доступ для Claude», список «Сфотографувати»: [agent.md](agent.md).
+- **Пробудження і Telegram.** Функції `agent-dispatch` і `telegram-webhook`, сторінка `/settings`:
+  [notifications.md](notifications.md).
+- **Список покупок.** Сторінка `/shopping-list`; вподобання й години роботи вводять у ній самій.
+- **Порядок розгортання.** Міграції `20261229100000`–`20261229130000`, потім функції, потім фронтенд
+  (так і робить `deploy.yml`). Після цього перегенерувати `database.types.ts`: зараз блоки вписано
+  вручну.
+- **Не перевірено наживо.** Скрипт у справжньому Google-акаунті й тривалість порожнього запуску,
+  `/fire` і Telegram, Network secret у хмарному середовищі, доступ до сторінок магазинів із хмари,
+  швидкість `shopping_list_overview()` на справжніх даних.
+- **Відомі межі.** Кількість у чеку не порівнюється з кількістю у списку; без мережі незбережені
+  зміни списку живуть до закриття сторінки.
+
 ## Розділ «Інше» на картці упаковки (2026-10-30)
 
 Гілка `claude/keen-booth-48ad08`, [ADR-0035](decisions/0035-packaged-product-attributes.md).

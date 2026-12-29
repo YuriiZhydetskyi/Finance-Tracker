@@ -62,6 +62,9 @@ function HomeNav() {
           <Link to="/recent">
             <Button variant="secondary">Останні чеки</Button>
           </Link>
+          <Link to="/shopping-list">
+            <Button variant="secondary">Список покупок</Button>
+          </Link>
           <Link to="/waste">
             <Button variant="secondary">Викинули</Button>
           </Link>
@@ -80,6 +83,9 @@ function HomeNav() {
           </Link>
           <Link to="/reconcile">
             <Button variant="secondary">Звірка виписки</Button>
+          </Link>
+          <Link to="/settings">
+            <Button variant="secondary">Налаштування</Button>
           </Link>
           {pendingCount > 0 && (
             <Link to="/pending">

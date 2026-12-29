@@ -6,6 +6,7 @@ import { summarizeCategoryDetails, type StatsDetailItem } from '@/features/stats
 import type { StatsDateRange, StatsFilters } from '@/features/stats';
 import type * as CategoriesFeature from '@/features/categories';
 import { routeTree } from '@/routeTree.gen';
+import { PRELOAD_ROUTE_TIMEOUT_MS, preloadRoute } from '@/test/preload-route';
 import { withAbortSignal } from '@/test/with-abort-signal';
 
 type RpcResult = { data: Record<string, unknown>[]; error: null };
@@ -100,6 +101,8 @@ function openStats(url = '/stats') {
   );
   return router;
 }
+
+beforeAll(() => preloadRoute('/stats'), PRELOAD_ROUTE_TIMEOUT_MS);
 
 describe('saved statistics filters on page load', () => {
   beforeEach(() => {

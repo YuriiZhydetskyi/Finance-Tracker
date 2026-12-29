@@ -55,3 +55,7 @@
 | [0033](0033-canonical-store-names-and-product-merge.md) | Канонічні назви магазинів і злиття дублікатів товарів | accepted | Schema / Import / Data |
 | [0034](0034-bulk-no-packaging-and-other-store-hint.md) | «Без упаковки» масово за правилом і підказка про інші магазини | accepted | Schema / Queue / UI |
 | [0035](0035-packaged-product-attributes.md) | Розділ «Інше» на картці упаковки: вільні пари «назва → значення» | accepted | Schema / Import / UI |
+| [0036](0036-claude-reads-automatic-receipts.md) | Чеки з Gmail і Google Drive читає Claude, а не платний API | accepted | Import / Security / Queue / UI |
+| [0037](0037-agent-door.md) | «Двері» для агента: Edge Function `agent-api`, CLI і скіли в репозиторії | accepted | Edge / Agent / Security |
+| [0038](0038-telegram-notifications-and-claude-wakeup.md) | Сповіщення в Telegram і пробудження Claude | accepted | Schema / Edge Functions / UI |
+| [0039](0039-shopping-list.md) | Спільний список покупок: викреслення за чеком, де купувати | accepted | Schema / Domain / UI |

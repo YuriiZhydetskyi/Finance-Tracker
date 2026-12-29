@@ -4,6 +4,7 @@ export { PackagedProductDetail } from './components/PackagedProductDetail';
 export { PackagedProductsList } from './components/PackagedProductsList';
 export { PackagingCandidatesList } from './components/PackagingCandidatesList';
 export { PackagingSkippedList } from './components/PackagingSkippedList';
+export { PhotoRequestsList } from './components/PhotoRequestsList';
 export { PackagingQueueScopeBar } from './components/PackagingQueueScopeBar';
 export { PackagedProductJsonImportDialog } from './components/PackagedProductJsonImportDialog';
 export type { ImportedPackagedProduct } from './components/PackagedProductJsonImportDialog';
@@ -27,6 +28,7 @@ export {
   packagingQueueWindowStart,
 } from './utils/packaging-queue-window';
 export { useSkippedPackagingProducts } from './api/use-skipped-packaging-products';
+export { useDismissPhotoRequestMutation, usePhotoRequests } from './api/use-photo-requests';
 export { useSavePackagedProductsMutation } from './api/use-save-packaged-products-mutation';
 export {
   useLinkStoreProductMutation,
@@ -36,5 +38,6 @@ export {
 export type {
   PackagingCandidateRow,
   PackagedProductRow,
+  PhotoRequestRow,
   SkippedPackagingProductRow,
 } from './types';

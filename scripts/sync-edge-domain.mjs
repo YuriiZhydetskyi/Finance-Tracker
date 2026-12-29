@@ -8,7 +8,24 @@ import path from 'node:path';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SOURCE = 'packages/domain/src';
 const TARGET = 'supabase/functions/_shared/domain';
-const FILES = ['money.ts', 'receipt-evidence.ts'];
+const FILES = [
+  'money.ts',
+  'receipt-evidence.ts',
+  // The packaged-product card: import schema, checks and factory, with everything
+  // they import (agent-api validates cards with the same code as the web import).
+  'time.ts',
+  'ulid.ts',
+  'consumed-by.ts',
+  'product-taxonomy.ts',
+  'nutrition.ts',
+  'review-notes.ts',
+  'product-attributes.ts',
+  'schemas.ts',
+  'bank-statement.ts',
+  'store-match.ts',
+  'factories.ts',
+  'packaged-product-import.ts',
+];
 const RELATIVE_IMPORT = /from '(\.\.?\/[^']+?)(?<!\.ts)'/g;
 
 const header = (file) =>

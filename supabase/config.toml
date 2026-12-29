@@ -388,6 +388,19 @@ verify_jwt = false
 [functions.ingest-email-receipts]
 verify_jwt = false
 
+# Invoked by pg_cron with the same cron token as process-receipt-imports.
+[functions.agent-dispatch]
+verify_jwt = false
+
+# Called by Telegram; the handler checks X-Telegram-Bot-Api-Secret-Token.
+[functions.telegram-webhook]
+verify_jwt = false
+
+# Called by an unattended Claude run with an agent token (`Bearer fta_…`), which
+# the handler checks against its stored SHA-256 hash (ADR-0037).
+[functions.agent-api]
+verify_jwt = false
+
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 

@@ -116,3 +116,13 @@ export type PackagedProductStoreLabelRow = {
   last_price_net: number | null;
   last_currency: string | null;
 };
+
+/** An open «Сфотографувати» request with the product it is about. */
+export type PhotoRequestRow = {
+  id: string;
+  product_name: string;
+  store: string;
+  reason: string;
+  requested_shots: string[];
+  created_at: string;
+};

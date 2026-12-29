@@ -8,6 +8,7 @@ import { ErrorDetails } from '@/shared/ui/ErrorDetails';
 import {
   useDiscardImportFile,
   useImportBatch,
+  useRecognizeImportFileAutomatically,
   useRequeueImportFile,
   useResolveImportFile,
   useSubmitImportFileJson,
@@ -21,6 +22,7 @@ import { ImportUploadResume } from './ImportUploadResume';
 
 const STATUS_LABELS: Record<string, string> = {
   uploading: 'завантаження',
+  awaiting_agent: 'Чекає на Claude',
   queued: 'у черзі',
   processing: 'аналізується',
   saved: 'збережено',
@@ -34,6 +36,7 @@ export function ImportBatchDetail({ id }: { id: string }) {
   const query = useImportBatch(id);
   const requeue = useRequeueImportFile(id);
   const discard = useDiscardImportFile(id);
+  const recognize = useRecognizeImportFileAutomatically(id);
   const resolve = useResolveImportFile(id);
   const submitJson = useSubmitImportFileJson(id);
   const categoryNames = useCategoryNames();
@@ -48,6 +51,7 @@ export function ImportBatchDetail({ id }: { id: string }) {
   const exceptions = files.filter((file) =>
     ['needs_review', 'duplicate', 'upload_failed'].includes(file.status),
   );
+  const waiting = files.filter((file) => file.status === 'awaiting_agent');
   const pendingUploads = files.filter(
     (file) => (file.status === 'uploading' || file.status === 'upload_failed') && file.storage_path,
   );
@@ -65,7 +69,8 @@ export function ImportBatchDetail({ id }: { id: string }) {
           Завершено: {progress.completed} із {progress.total} документів
         </p>
         <p className="mt-1">
-          Збережено: {progress.saved} · у роботі: {progress.active} · винятків:{' '}
+          Збережено: {progress.saved} · у роботі: {progress.active}
+          {progress.waiting > 0 && ` · чекають на Claude: ${String(progress.waiting)}`} · винятків:{' '}
           {progress.exceptions} · відхилено: {progress.discarded}
         </p>
         {pendingUploads.length > 0 ? (
@@ -76,12 +81,61 @@ export function ImportBatchDetail({ id }: { id: string }) {
           <p className="mt-1 text-slate-500">
             Обробка триває у фоні. Цю вкладку вже можна закрити.
           </p>
+        ) : progress.waiting > 0 ? (
+          <p className="mt-1 text-slate-500">
+            Документи збережено. Claude розпізнає їх під час свого наступного запуску.
+          </p>
         ) : (
           <p className="mt-1 text-slate-500">Фонова обробка завершена.</p>
         )}
       </div>
 
       <ImportUploadResume batchId={id} targets={pendingUploads} />
+
+      {waiting.length > 0 && (
+        <section className="space-y-3">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold text-slate-900">Чекає на Claude</h2>
+            <p className="text-sm text-slate-600">
+              Claude читає ці документи за твоєю підпискою, без оплати за API. Якщо чек потрібен
+              зараз, його можна надіслати моделям Gemini та Anthropic: кожне таке розпізнавання
+              оплачується окремо, за тарифами API.
+            </p>
+          </div>
+          {(recognize.isError || discard.isError) && (
+            <ErrorDetails
+              error={recognize.error ?? discard.error}
+              label="Не вдалося. Можливо, Claude щойно взяв цей файл: онови сторінку"
+            />
+          )}
+          {waiting.map((file) => (
+            <article
+              key={file.id}
+              aria-label={file.original_filename}
+              className="space-y-2 rounded-md border border-sky-200 bg-sky-50 p-4"
+            >
+              <h3 className="font-medium text-slate-900">{file.original_filename}</h3>
+              <ImportFilePreview file={file} />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  disabled={recognize.isPending || discard.isPending}
+                  onClick={() => recognize.mutate(file.id)}
+                >
+                  Розпізнати зараз через платний API
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={recognize.isPending || discard.isPending}
+                  onClick={() => discard.mutate(file)}
+                >
+                  Відхилити
+                </Button>
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
 
       {exceptions.length === 0 ? (
         <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
@@ -198,6 +252,8 @@ function ExceptionCard({
 }) {
   const [jsonDialogOpen, setJsonDialogOpen] = useState(false);
   const canRetry = file.status === 'needs_review' && file.exception_kind !== 'possible_duplicate';
+  // Documents that arrive by themselves are read by Claude; a retry here is the paid way.
+  const retryCost = file.email_message_id || file.drive_file_id ? ' (платний API)' : '';
   const expectedTotalOrig = readJsonNumber(file.parsed_json, 'total_orig');
   const expectedArticleCount = readJsonInteger(file.parsed_json, 'article_count');
   const referenceSummary = [
@@ -257,7 +313,8 @@ function ExceptionCard({
               disabled={busy}
               onClick={() => onRequeue(file.document_kind !== 'receipt')}
             >
-              {file.document_kind !== 'receipt' ? 'Це чек — повторити' : 'Повторити аналіз'}
+              {(file.document_kind !== 'receipt' ? 'Це чек — повторити' : 'Повторити аналіз') +
+                retryCost}
             </Button>
           </>
         )}
@@ -348,6 +405,17 @@ const DIAGNOSIS_LABELS: Record<string, string> = {
   invalid_json: 'модель повернула невалідні дані',
 };
 
+function attemptStageLabel(attempt: ImportAttempt): string {
+  const { settings } = attempt;
+  const submittedByAgent =
+    settings !== null &&
+    typeof settings === 'object' &&
+    !Array.isArray(settings) &&
+    settings.source === 'agent_submission';
+  if (attempt.stage === 'manual_json' && submittedByAgent) return 'JSON від Claude';
+  return ATTEMPT_STAGE_LABELS[attempt.stage] ?? attempt.stage;
+}
+
 function AttemptHistory({ attempts }: { attempts: ImportAttempt[] }) {
   if (attempts.length === 0) {
     return <p className="text-xs text-slate-500">Для цього файла ще немає журналу аналізу.</p>;
@@ -366,7 +434,7 @@ function AttemptHistory({ attempts }: { attempts: ImportAttempt[] }) {
               {runAttempts.map((attempt) => (
                 <li key={attempt.id} className="text-xs text-slate-700">
                   <p className="font-medium text-slate-900">
-                    {ATTEMPT_STAGE_LABELS[attempt.stage] ?? attempt.stage} —{' '}
+                    {attemptStageLabel(attempt)} —{' '}
                     {ATTEMPT_STATUS_LABELS[attempt.status] ?? attempt.status}
                   </p>
                   {(attempt.provider != null || attempt.model != null) && (

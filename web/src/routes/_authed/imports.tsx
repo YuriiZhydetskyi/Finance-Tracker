@@ -33,11 +33,15 @@ function ImportsContent() {
               >
                 <span>
                   {new Date(batch.created_at).toLocaleString('uk-UA')}
-                  {batch.email_source_id && <span className="ml-2 text-slate-500">· Gmail</span>}
+                  {batch.email_source_id && (
+                    <span className="ml-2 text-slate-500">· Gmail і Drive</span>
+                  )}
                 </span>
                 <span className="text-right">
-                  {batchStatusLabel(batch.status)} · завершено {batch.progress.completed}/
-                  {batch.progress.total}
+                  {batch.progress.active === 0 && batch.progress.waiting > 0
+                    ? 'чекає на Claude'
+                    : batchStatusLabel(batch.status)}{' '}
+                  · завершено {batch.progress.completed}/{batch.progress.total}
                 </span>
               </Link>
             </li>

@@ -66,6 +66,7 @@ vi.mock('../api/imports', () => ({
   useResumeImportUploads: () => ({ isPending: false, mutateAsync: mutateMock }),
   useRequeueImportFile: () => ({ isPending: false, mutate: mutateMock }),
   useDiscardImportFile: () => ({ isPending: false, mutate: mutateMock }),
+  useRecognizeImportFileAutomatically: () => ({ isPending: false, mutate: vi.fn() }),
   useResolveImportFile: () => ({ isPending: false, mutate: mutateMock }),
   useSubmitImportFileJson: () => ({ isPending: false, mutateAsync: submitJsonMock }),
 }));

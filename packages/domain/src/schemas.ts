@@ -668,9 +668,17 @@ const IMPORT_ATTRIBUTES_SCHEMA = z
     return normalized;
   });
 
+// Meant to be far above any printed label, so that only a pasted page or a runaway
+// answer is refused. Not on PackagedProductSchema: rows that exist are never
+// rejected for their length.
+const IMPORT_NAME_MAX_LENGTH = 300;
+const IMPORT_BRAND_MAX_LENGTH = 200;
+const IMPORT_LONG_TEXT_MAX_LENGTH = 10_000;
+const IMPORT_ALLERGENS_MAX = 50;
+
 export const PackagedProductImportSchema = z.object({
-  name: z.string().trim().min(1, 'name is required'),
-  brand: z.string().nullable().optional(),
+  name: z.string().trim().min(1, 'name is required').max(IMPORT_NAME_MAX_LENGTH),
+  brand: z.string().max(IMPORT_BRAND_MAX_LENGTH).nullable().optional(),
   barcode: LOOSE_TEXT_SCHEMA,
   category: z.string().trim().min(1, 'category is required'),
   product_family_id: z.string().nullable().optional(),
@@ -691,10 +699,10 @@ export const PackagedProductImportSchema = z.object({
   protein_g: LOOSE_NUMBER_SCHEMA,
   salt_g: LOOSE_NUMBER_SCHEMA,
   nutri_score: z.string().nullable().optional(),
-  allergens: z.array(z.string()).nullable().optional(),
-  allergen_traces: z.array(z.string()).nullable().optional(),
-  ingredients_text: z.string().nullable().optional(),
-  notes: z.string().nullable().optional(),
+  allergens: z.array(z.string()).max(IMPORT_ALLERGENS_MAX).nullable().optional(),
+  allergen_traces: z.array(z.string()).max(IMPORT_ALLERGENS_MAX).nullable().optional(),
+  ingredients_text: z.string().max(IMPORT_LONG_TEXT_MAX_LENGTH).nullable().optional(),
+  notes: z.string().max(IMPORT_LONG_TEXT_MAX_LENGTH).nullable().optional(),
   product_url: z
     .union([z.literal(''), PRODUCT_URL_SCHEMA])
     .nullable()

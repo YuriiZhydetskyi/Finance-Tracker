@@ -3,6 +3,7 @@
 // as a UTF-8 text file headed by the sender, date and subject.
 
 import PostalMime, { type Email, type Header } from 'postal-mime';
+import { isPdf } from './file-type.ts';
 import { htmlToText } from './html-text.ts';
 
 export const MAX_RAW_EMAIL_BYTES = 15 * 1024 * 1024;
@@ -12,7 +13,6 @@ const MAX_BODY_CHARS = 100_000;
 // Below this a text/plain alternative is usually a "view this email in a
 // browser" stub, and the HTML part carries the actual order.
 const MIN_USEFUL_PLAIN_TEXT_CHARS = 200;
-const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
 
 export type EmailDocument = {
   filename: string;
@@ -154,10 +154,6 @@ function senderLine(email: Email): string | null {
 function contentBytes(content: ArrayBuffer | Uint8Array | string): Uint8Array<ArrayBuffer> {
   if (typeof content === 'string') return new TextEncoder().encode(content);
   return content instanceof Uint8Array ? Uint8Array.from(content) : new Uint8Array(content);
-}
-
-function isPdf(bytes: Uint8Array): boolean {
-  return PDF_MAGIC.every((byte, index) => bytes[index] === byte);
 }
 
 function safeFilename(filename: string | null, fallback: string, extension: string): string {

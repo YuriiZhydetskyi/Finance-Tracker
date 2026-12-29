@@ -2,16 +2,14 @@ import { z } from 'zod';
 import {
   PackagedProductImportSchema,
   normalizeBarcode,
+  normalizeCatalogueName,
   packagedProductFromImport,
+  validatePackagedProductImport,
   type PackagedProductImport,
 } from '@finance-tracker/domain';
 import { parseJsonText } from '@/shared/utils/parse-json-text';
 import { formatZodIssues } from '@/shared/utils/format-zod-issues';
 import { toPackagedProductCandidates } from './packaged-product-candidates';
-import {
-  normalizeCatalogueName,
-  validatePackagedProductImport,
-} from './validate-packaged-product-import';
 import type { PromptTaxonomy } from './build-packaged-product-prompt';
 import type { PackagingCandidateRow } from '../types';
 

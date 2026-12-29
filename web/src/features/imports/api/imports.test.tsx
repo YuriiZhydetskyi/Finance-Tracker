@@ -2,14 +2,18 @@ import type { PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import {
+  type ImportFile,
   importBatchQueryKey,
   importBatchesQueryKey,
   useCreateManualJsonImportBatch,
+  useDiscardImportFile,
+  useRecognizeImportFileAutomatically,
   useResumeImportUploads,
   useSubmitImportFileJson,
 } from './imports';
 
-const { rpcMock, prepareFileMock, uploadToPathMock } = vi.hoisted(() => ({
+const { removeMock, rpcMock, prepareFileMock, uploadToPathMock } = vi.hoisted(() => ({
+  removeMock: vi.fn(),
   rpcMock: vi.fn(),
   prepareFileMock: vi.fn(),
   uploadToPathMock: vi.fn(),
@@ -20,7 +24,7 @@ vi.mock('@/features/photo', () => ({
 }));
 
 vi.mock('@/shared/lib/dependencies', () => ({
-  photoStorage: { uploadToPath: uploadToPathMock },
+  photoStorage: { remove: removeMock, uploadToPath: uploadToPathMock },
 }));
 
 vi.mock('@/shared/lib/supabase-client', () => ({
@@ -28,6 +32,7 @@ vi.mock('@/shared/lib/supabase-client', () => ({
 }));
 
 beforeEach(() => {
+  removeMock.mockReset();
   rpcMock.mockReset();
   prepareFileMock.mockReset();
   uploadToPathMock.mockReset();
@@ -270,4 +275,48 @@ it('creates a durable batch for already validated pasted receipts', async () => 
     }),
   );
   expect(invalidate).toHaveBeenCalledWith({ queryKey: importBatchesQueryKey });
+});
+
+describe('files that wait for Claude', () => {
+  function renderMutation<Result>(hook: () => Result) {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    const Wrapper = ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    return { ...renderHook(hook, { wrapper: Wrapper }), invalidate };
+  }
+
+  it('sends one of them to the paid models only through its own RPC', async () => {
+    rpcMock.mockResolvedValue({ error: null });
+    const { result, invalidate } = renderMutation(() =>
+      useRecognizeImportFileAutomatically('batch-1'),
+    );
+    await act(async () => {
+      await result.current.mutateAsync('file-1');
+    });
+    expect(rpcMock.mock.calls).toEqual([
+      ['recognize_import_file_automatically', { p_file_id: 'file-1' }],
+    ]);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: importBatchQueryKey('batch-1') });
+  });
+
+  it('keeps the original when the server refuses to discard the file', async () => {
+    const file = { id: 'file-1', storage_path: 'owner/drive/1.pdf' } as ImportFile;
+    removeMock.mockResolvedValue(undefined);
+    rpcMock.mockResolvedValue({ error: new Error('Import file cannot be discarded') });
+    const { result } = renderMutation(() => useDiscardImportFile('batch-1'));
+    await act(async () => {
+      await expect(result.current.mutateAsync(file)).rejects.toThrow('cannot be discarded');
+    });
+    expect(removeMock).not.toHaveBeenCalled();
+
+    rpcMock.mockResolvedValue({ error: null });
+    await act(async () => {
+      await result.current.mutateAsync(file);
+    });
+    expect(removeMock).toHaveBeenCalledWith('owner/drive/1.pdf');
+  });
 });

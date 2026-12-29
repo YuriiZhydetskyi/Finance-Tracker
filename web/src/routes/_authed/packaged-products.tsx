@@ -12,11 +12,14 @@ import {
   PackagingCandidatesList,
   PackagingQueueScopeBar,
   PackagingSkippedList,
+  PhotoRequestsList,
   ReviewFilterToggle,
+  useDismissPhotoRequestMutation,
   useLinkStoreProductMutation,
   usePackagedProducts,
   usePackagingCandidates,
   usePackagingQueueSummary,
+  usePhotoRequests,
   useSavePackagedProductsMutation,
   useSkipPackagingMutation,
   useSkippedPackagingProducts,
@@ -231,6 +234,8 @@ function PackagedProductsFlow() {
         <ErrorDetails error={skipPackaging.error} label="Не вдалося оновити позицію" />
       ) : null}
 
+      {tab === 'queue' ? <PhotoRequestsSection /> : null}
+
       {tab === 'queue' ? (
         candidatesQuery.isPending ? (
           <p className="text-sm text-slate-500">Шукаю позиції без картки…</p>
@@ -330,6 +335,27 @@ function PackagedProductsFlow() {
         }}
       />
     </div>
+  );
+}
+
+function PhotoRequestsSection() {
+  const requests = usePhotoRequests();
+  const dismiss = useDismissPhotoRequestMutation();
+
+  if (requests.isError) {
+    return <ErrorDetails error={requests.error} label="Не вдалося прочитати, що сфотографувати" />;
+  }
+  return (
+    <>
+      {dismiss.isError ? (
+        <ErrorDetails error={dismiss.error} label="Не вдалося прибрати прохання" />
+      ) : null}
+      <PhotoRequestsList
+        requests={requests.data ?? []}
+        busyId={dismiss.isPending ? dismiss.variables : null}
+        onDismiss={(id) => dismiss.mutate(id)}
+      />
+    </>
   );
 }
 

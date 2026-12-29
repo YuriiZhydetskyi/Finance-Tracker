@@ -1,6 +1,7 @@
 # Чеки з Gmail через Apps Script в акаунті власника
 
-Статус: accepted. Доповнює [ADR-0016](0016-durable-background-receipt-imports.md).
+Статус: accepted. Доповнює [ADR-0016](0016-durable-background-receipt-imports.md). Режим
+розпізнавання, частоту запуску й ліміти змінено в [ADR-0036](0036-claude-reads-automatic-receipts.md).
 
 Чеки EDEKA, Marktkauf, замовлення Amazon, рахунки Anthropic, Google Play і Uber приходять
 листами в мітку Gmail «Різні чеки». Їх треба автоматично додавати в стійкий фоновий імпорт.

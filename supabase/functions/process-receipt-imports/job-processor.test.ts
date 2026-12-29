@@ -19,7 +19,8 @@ type TableCall = {
  * answer for its table/operation once awaited.
  */
 function createFakeDb(options: {
-  file: ImportFile;
+  file: Omit<ImportFile, 'agent_submitted_at'> & Partial<ImportFile>;
+  document?: string;
   rpc?: (name: string, args: Record<string, unknown>) => DbResult;
 }) {
   const tableCalls: TableCall[] = [];
@@ -69,7 +70,9 @@ function createFakeDb(options: {
   const rpc = vi.fn((name: string, args: Record<string, unknown> = {}): Promise<DbResult> =>
     Promise.resolve(options.rpc?.(name, args) ?? { data: null, error: null }),
   );
-  const download = vi.fn(() => Promise.resolve({ data: new Blob(['image']), error: null }));
+  const download = vi.fn(() =>
+    Promise.resolve({ data: new Blob([options.document ?? 'image']), error: null }),
+  );
   const createSignedUrl = vi.fn(() =>
     Promise.resolve({ data: { signedUrl: 'https://signed.test/receipt' }, error: null }),
   );
@@ -267,5 +270,206 @@ describe('processJob', () => {
       expect.objectContaining({ id: 2, status: 'failed', diagnosis_code: 'timeout' }),
       expect.objectContaining({ id: 1, status: 'failed', diagnosis_code: 'timeout' }),
     ]);
+  });
+});
+
+describe('agent submissions', () => {
+  const saveReceipt = (name: string, args: Record<string, unknown>): DbResult =>
+    name === 'finalize_receipt_import'
+      ? {
+          data: { status: 'saved', receipt_id: (args.p_receipt as { id: string }).id },
+          error: null,
+        }
+      : { data: null, error: null };
+
+  const amazonOrder = {
+    store: 'Amazon',
+    date: '2026-12-20',
+    time: null,
+    currency: 'EUR',
+    total_orig: 1234.56,
+    total_raw_text: 'Gesamtbetrag',
+    article_count: null,
+    merchant_order_id: '302-1234567-1234567',
+    items: [
+      {
+        product_name: 'Notebook',
+        qty: 1,
+        unit_price_orig: 1234.56,
+        printed_line_total_orig: 1234.56,
+        product_url: 'https://www.amazon.de/dp/B000000001',
+      },
+    ],
+  };
+  const amazonEmail = [
+    'From: Amazon.de <bestellbestaetigung@amazon.de>',
+    'Subject: Bestellt: Notebook',
+    '',
+    'Bestellnr. 302-1234567-1234567',
+    'Notebook | Menge: 1 | EUR 1.234,56',
+    'Gesamtbetrag EUR 1.234,56',
+  ].join('\n');
+
+  async function submit(file: {
+    storage_path: string;
+    mime_type: string;
+    manual_json: unknown;
+    document?: string;
+  }) {
+    const { document, ...row } = file;
+    const fake = createFakeDb({
+      file: {
+        id: 'file-1',
+        force_receipt: false,
+        parsed_json: null,
+        agent_submitted_at: '2026-12-29T10:00:00Z',
+        ...row,
+      },
+      ...(document === undefined ? {} : { document }),
+      rpc: saveReceipt,
+    });
+    const providers = makeProviders();
+    const result = await processJob(makeDeps(fake.db, providers), job);
+    expect(providers.primaryParse).not.toHaveBeenCalled();
+    expect(providers.fallbackParse).not.toHaveBeenCalled();
+    expect(providers.fallbackChunk).not.toHaveBeenCalled();
+    return { fake, result };
+  }
+
+  it.each([
+    ['a scanned PDF from Drive', 'owner@example.com/drive/s/1.pdf', 'application/pdf'],
+    ['a photo from Drive', 'owner@example.com/drive/s/1.jpg', 'image/jpeg'],
+    ['a PDF mail attachment', 'owner@example.com/email/s/1.pdf', 'application/pdf'],
+  ])('saves %s without calling any provider', async (_name, storage_path, mime_type) => {
+    const { fake, result } = await submit({ storage_path, mime_type, manual_json: validReceipt });
+
+    expect(result).toEqual({ id: 'file-1', status: 'saved' });
+    expect(fake.download).not.toHaveBeenCalled();
+    expect(fake.rpc).toHaveBeenCalledWith(
+      'finalize_receipt_import',
+      expect.objectContaining({
+        p_receipt: expect.objectContaining({ store: 'Lidl', total_orig: 3 }) as unknown,
+      }),
+    );
+    expect(fake.attemptInserts()).toContainEqual(
+      expect.objectContaining({
+        stage: 'manual_json',
+        provider: null,
+        settings: { source: 'agent_submission' },
+      }),
+    );
+  });
+
+  it.each([
+    [
+      'a total that does not add up',
+      { ...validReceipt, total_orig: 4, total_raw_text: 'SUMME EUR 4,00' },
+      'не збігається з підсумком',
+    ],
+    [
+      'a row without evidence',
+      { ...validReceipt, items: [{ ...validReceipt.items[0], raw_text: undefined }] },
+      'бракує посилання на видимий рядок',
+    ],
+  ])('sends %s to review, still without a provider', async (_name, manual_json, message) => {
+    const { fake, result } = await submit({
+      storage_path: 'owner@example.com/drive/s/1.pdf',
+      mime_type: 'application/pdf',
+      manual_json,
+    });
+
+    expect(result).toEqual({ id: 'file-1', status: 'needs_review' });
+    expect(fake.rpc.mock.calls.map((call) => call[0])).toEqual([
+      'complete_manual_receipt_import_exception',
+    ]);
+    expect(fake.rpc.mock.calls[0]?.[1]?.p_error_message).toContain(message);
+  });
+
+  it('saves an Amazon order email whose text has the order number and total', async () => {
+    const { fake, result } = await submit({
+      storage_path: 'owner@example.com/email/s/1.txt',
+      mime_type: 'text/plain',
+      manual_json: amazonOrder,
+      document: amazonEmail,
+    });
+
+    expect(result).toEqual({ id: 'file-1', status: 'saved' });
+    const finalized = fake.rpc.mock.calls.find(
+      (call) => call[0] === 'finalize_receipt_import',
+    )?.[1];
+    expect(finalized).toMatchObject({
+      p_receipt: { store: 'Amazon', merchant_order_id: '302-1234567-1234567', total_orig: 1234.56 },
+      p_items: [{ product_url: 'https://www.amazon.de/dp/B000000001' }],
+    });
+  });
+
+  it.each([
+    ['another order number', { document: amazonEmail.replace('302-1234567', '302-7654321') }],
+    ['another total', { document: amazonEmail.replaceAll('1.234,56', '1.334,56') }],
+    ['a scan instead of a mail text', { mime_type: 'application/pdf' }],
+  ])('keeps the row evidence rule for an Amazon order with %s', async (_name, overrides) => {
+    const { result } = await submit({
+      storage_path: 'owner@example.com/email/s/1.txt',
+      mime_type: 'text/plain',
+      manual_json: amazonOrder,
+      document: amazonEmail,
+      ...overrides,
+    });
+
+    expect(result).toEqual({ id: 'file-1', status: 'needs_review' });
+  });
+
+  it('gives API output no structured-order exception for the same email', async () => {
+    const fake = createFakeDb({
+      file: {
+        id: 'file-1',
+        storage_path: 'owner@example.com/email/s/1.txt',
+        mime_type: 'text/plain',
+        force_receipt: false,
+        manual_json: null,
+        parsed_json: null,
+      },
+      document: amazonEmail,
+      rpc: saveReceipt,
+    });
+    const providers = makeProviders();
+    providers.primaryParse.mockResolvedValue({
+      value: { ...amazonOrder, document_kind: 'receipt', classification_reason: '' } as never,
+      trace,
+    });
+
+    const result = await processJob(makeDeps(fake.db, providers), job);
+
+    expect(result.status).toBe('queued');
+    expect(fake.rpc).not.toHaveBeenCalledWith('finalize_receipt_import', expect.anything());
+  });
+
+  it('retries a temporary failure with the same JSON instead of a provider', async () => {
+    const fake = createFakeDb({
+      file: {
+        id: 'file-1',
+        storage_path: 'owner@example.com/drive/s/1.pdf',
+        mime_type: 'application/pdf',
+        force_receipt: false,
+        manual_json: validReceipt,
+        parsed_json: null,
+        agent_submitted_at: '2026-12-29T10:00:00Z',
+      },
+      rpc: (name) => ({
+        data: null,
+        error: name === 'finalize_receipt_import' ? { message: 'connection lost' } : null,
+      }),
+    });
+    const providers = makeProviders();
+    const deps = makeDeps(fake.db, providers);
+
+    for (const read_count of [1, 2, 3]) await processJob(deps, { ...job, read_count });
+
+    expect(providers.primaryParse).not.toHaveBeenCalled();
+    expect(providers.fallbackParse).not.toHaveBeenCalled();
+    expect(providers.fallbackChunk).not.toHaveBeenCalled();
+    expect(
+      fake.rpc.mock.calls.filter((call) => call[0] === 'record_receipt_import_failure'),
+    ).toHaveLength(3);
   });
 });

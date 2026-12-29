@@ -57,10 +57,48 @@ RPC для браузера (з перевіркою allowlist і власник
 
 RPC лише для `service_role`:
 
-- `authenticate_email_import_source(p_token_hash)` повертає джерело і кількість листів за
-  24 години.
+- `authenticate_email_import_source(p_token_hash)` повертає джерело і використане за 24 години.
 - `register_email_import_message(...)` атомарно записує лист, файли й повідомлення PGMQ.
-  Ліміти: 30 листів на добу, 3 файли на лист.
+  Ліміти: 100 листів на добу, 3 файли на лист.
+
+### Чеки, що чекають на Claude, і файли з Google Drive
+
+Міграція `20261229100000_agent_receipt_intake.sql` ([ADR-0036](decisions/0036-claude-reads-automatic-receipts.md)):
+
+- **`receipt_import_files.status = 'awaiting_agent'`.** Документ збережено, повідомлення PGMQ
+  немає. Далі `awaiting_agent → queued` (Claude надіслав JSON або власник вибрав платний API),
+  `needs_review` (це не чек) чи `discarded`. Для батча це незавершена робота.
+- **`receipt_import_files.agent_submitted_at`.** Коли Claude надіслав поточний `manual_json`;
+  `null`, якщо файл узяла на себе людина.
+- **`receipt_import_files.email_message_id` / `drive_file_id`.** Звідки файл; заповнене щонайбільше
+  одне. Для файлів, завантажених у браузері або до цієї міграції, обидва `null`.
+- **`email_import_sources.recognition_mode`.** `agent` (типово) або `automatic` (одразу до
+  платного API). Діє для листів і Drive.
+- **`drive_import_files`.** Журнал файлів з обох папок (`folder`: `receipts` або `products`),
+  унікальний за `(source_id, folder, provider_file_id, revision)`; `revision` це контрольна
+  сума вмісту. `status`: `imported` або `skipped` з `reason`. Читає лише власник підключення.
+- **`packaging_inbox_files`.** Фото й PDF етикеток, з яких ще треба зробити картки: `status`
+  `new` / `processed` / `ignored`, `packaged_product_id`, `note`. `file_created_at` це час
+  створення в Drive: за ним, а не за часом надходження, сусідні фото одного товару йдуть
+  поспіль. Файл лежить у бакеті
+  `packaging` за шляхом `inbox/<source_id>/<id>.<ext>`. Читають усі allowlisted користувачі,
+  пише лише `service_role`. Коли файл у Drive замінено, рядок старої версії отримує
+  `provider_file_id` виду `<id>@<id рядка>`.
+
+RPC для браузера: `recognize_import_file_automatically(p_file_id)` і
+`set_email_import_recognition_mode(p_id, p_recognition_mode)`.
+
+RPC лише для `service_role`: `list_agent_receipt_files(p_limit)`,
+`submit_agent_receipt_json(p_file_id, p_manual_json)`,
+`reject_agent_receipt_file(p_file_id, p_document_kind, p_message)`,
+`register_drive_import_file(p_source_id, p_folder, p_file, p_batch_id)`.
+
+`submit_agent_receipt_json` приймає файл `awaiting_agent`, а файл `needs_review` лише тоді, коли
+він прийшов автоматично або Claude уже надсилав для нього JSON, і `exception_kind` це
+`validation`, `save_failed` чи `parse_failed`. Решта винятків чекає на рішення власника.
+
+Ліміти на підключення за 24 години: по 100 імпортованих листів, чеків з Drive і файлів товарів,
+по 1000 пропущених, разом до 300 МБ нових файлів. Загалом підключення тримає в Storage до 500 МБ.
 
 Зберігання — Postgres у Supabase project `<your-project-ref>`. Основні таблиці
 `receipts`, `items`, `products`, `categories`, `product_families` і
@@ -649,6 +687,26 @@ PDF дозволено навмисно: вихідний PDF, згодован�
 
 ---
 
+## Доступ агента (`agent-api`)
+
+Міграція `20261229110000_agent_api.sql` ([ADR-0037](decisions/0037-agent-door.md), інструкція: [agent.md](agent.md)). Пише лише Edge Function `agent-api` через RPC ролі `service_role`.
+
+- **`agent_access_tokens`** — токени агента: `owner_email`, `label`, `token_hash` (SHA-256; клієнтам колонка не видана, тому `select` має перелічувати колонки), `token_hint`, `last_used_at`, `revoked_at`. Бачить тільки власник, активних не більше трьох.
+- **`agent_runs`** — запуски: `started_at`, `heartbeat_at`, `finished_at`, `trigger`, `summary`. Активний запуск один; без сигналу 30 хвилин він вважається перерваним (`agent_run_active()`). Читають усі allowlisted користувачі.
+- **`product_lookup_log`** — де шукали картку товару: `source` (хост), `query`, `outcome` (`found`, `not_found`, `ambiguous`, `blocked`, `error`, `not_needed` — картка не потрібна, `undone`), `url`, `note`. Браузеру недоступна.
+- **`photo_requests`** — прохання сфотографувати: `product_id`, `reason`, `requested_shots text[]`, `status` (`open`, `done`, `dismissed`). Одне відкрите прохання на товар, до п’яти на канонічний магазин. Тригер на `products` закриває його, коли товар отримує картку або «Без упаковки»; помилка тригера не зриває зміну товару. Відхилене прохання вдруге не створюється.
+- **`agent_card_changes`** — журнал змін карток агентом: `action`, `source` (`web`, `label`), `batch`, `snapshot` картки після зміни і `links` — прив’язані товари з позначкою «Без упаковки» та причиною, які вони мали до цього. За ним працює скасування групи; `links_undone_at` не дає повторному скасуванню зняти нову прив’язку. Браузеру недоступна.
+- **`agent_photo_uploads`** — об’єкти Storage, які завантажив або зараз завантажує агент (`storage_path`, `byte_size`). Рядок з’являється до завантаження, під блокуванням, тому сума тримає межу 300 МБ; тригер на `packaged_product_photos` прибирає його разом із фото. Браузеру недоступна.
+- **`agent_daily_usage`** — лічильники денних лімітів (доба UTC); самі ліміти задає `agent_daily_limit(p_kind)`.
+
+RPC для браузера (allowlist): `create_agent_token(p_id, p_label)` повертає токен один раз, `revoke_agent_token(p_id)` (лише власник), `dismiss_photo_request(p_id)`.
+
+Що лишилося зробити: `agent_products_todo()` дає товарам без картки стан `lookup` (ще не шукали), `photo` (шукали без успіху, прохання немає), `photo_later` (те саме, але магазин уже має п’ять прохань) або `null` (залагоджено). `agent_work_summary()` за ним перелічує чеки останнього тижня з такими товарами, хто б їх не зберіг. `agent_import_file_open(file)` визначає, які файли імпорту відкриті агенту; `submit_agent_receipt_json` приймає ті самі.
+
+Головні RPC для `service_role`: `start_agent_run` / `finish_agent_run`, `agent_submit_receipt` / `agent_reject_receipt` (ліміт + RPC прийому чеків), `agent_products_without_card`, `save_agent_card` (створює картку або заповнює лише порожні поля, `p_dry_run`), `reserve_agent_photo_upload` / `release_agent_photo_upload`, `attach_agent_card_photo`, `undo_agent_card_batch` (типово лише показує), `request_product_photos`. Помилки мають SQLSTATE `PT4xx`, який PostgREST перетворює на HTTP-статус.
+
+---
+
 ## Таблиця `categories`
 
 Один рядок = одна категорія. Read-only через RLS — mutate тільки через Studio SQL editor.
@@ -847,6 +905,73 @@ create table public.store_aliases (
 
 ---
 
+## Список покупок
+
+Міграція `20261229130000_shopping_list.sql`, рішення в
+[ADR-0039](decisions/0039-shopping-list.md). RLS на всіх таблицях за `is_allowed_user()`; `anon` не
+має прав. Назви магазинів канонічні: тригери переписують їх через `register_store_name`.
+
+### Таблиця `shopping_list_items`
+
+| Колонка                                                  | Тип                           | Правила                                                                                                    |
+| -------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `id`                                                     | text PK                       | ULID з браузера                                                                                            |
+| `title`                                                  | text                          | 1..200, не порожня                                                                                         |
+| `note`                                                   | text NULL                     | до 1000                                                                                                    |
+| `quantity`, `unit`                                       | numeric(10,3), `product_unit` | > 0; одиниця лише разом із кількістю                                                                       |
+| `status`                                                 | text                          | `needed` / `waiting` (чекає на знижку) / `bought` / `removed`                                              |
+| `target_price`, `target_price_basis`                     | numeric(12,2), text           | EUR; за `package` / `kg` / `l` / `pcs`                                                                     |
+| `preferred_store`                                        | text NULL                     | магазин саме для цієї позиції                                                                              |
+| `product_family_id`, `packaged_product_id`, `product_id` | text NULL FK                  | щонайбільше один; `ON DELETE SET NULL`                                                                     |
+| `added_by`                                               | text                          | email із JWT; політика `INSERT` не дає вписати чужий                                                       |
+| `previous_status`                                        | text NULL                     | куди повертає скасування; обовʼязковий для `bought` / `removed`                                            |
+| `bought_at`, `bought_source`, `bought_by`                |                               | заповнені лише для `bought`; джерело `manual` / `receipt`                                                  |
+| `bought_receipt_id`                                      | text NULL FK                  | чек, що викреслив позицію; `ON DELETE SET NULL`                                                            |
+| `dismissed_receipt_ids`                                  | text[]                        | чеки, які цю позицію більше не викреслять                                                                  |
+| `reopened_at`                                            | timestamptz NULL              | коли востаннє повернули, зробили терміновою або привʼязали до іншого товару; покупки до цього не рахуються |
+
+`authenticated` має `SELECT`, `INSERT`, `UPDATE`, але не `DELETE`: «прибрати» це статус.
+
+### Таблиці вподобань, годин і порад
+
+- `shopping_store_preferences`: `product_family_id` PK, `stores text[]` (1..10, перший вибір
+  перший), `note`.
+- `store_opening_hours`: PK `(store, weekday)`, ISO-день (1 = понеділок), `closed` або пара
+  `opens_at` < `closes_at` (час на годиннику Europe/Berlin, `24:00` = північ). **Немає рядка =
+  невідомо**, не «зачинено».
+- `store_hours_exceptions`: одна дата; `store NULL` = усі магазини; унікальна пара `(store, date)`
+  з `NULLS NOT DISTINCT`.
+- `shopping_advice`: `body` до 4000, `items` масив `{ "text", "item_id"?, "store"? }`,
+  `valid_until`. Пише лише `service_role`; зберігаються останні 30.
+
+### View і RPC
+
+| Обʼєкт                                                       | Хто викликає                    | Що робить                                                                               |
+| ------------------------------------------------------------ | ------------------------------- | --------------------------------------------------------------------------------------- |
+| `shopping_list_overview()` → jsonb                           | `authenticated`, `service_role` | уся сторінка: позиції з останніми цінами, вподобання, години, винятки, магазини, порада |
+| `search_shopping_products(p_query, p_limit)`                 | `authenticated`, `service_role` | родини, картки й товари, які вже купували                                               |
+| `update_shopping_item(p_id, p_changes, p_expected)`          | `authenticated`, `service_role` | зміна полів із порівнянням; конфлікт = `PT409`                                          |
+| `apply_shopping_item_action(p_id, p_action, p_receipt_id)`   | `authenticated`, `service_role` | `buy` / `remove` / `restore` / `dismiss`, ідемпотентно                                  |
+| `shopping_receipt_matches(p_receipt_ids)`                    | `authenticated`, `service_role` | які чеки могли закрити які позиції і чи це певно                                        |
+| `cross_off_shopping_items(p_receipt_ids)`                    | тригери                         | викреслює певні збіги                                                                   |
+| `save_shopping_advice(p_id, p_body, p_valid_until, p_items)` | `service_role`                  | зберігає пораду                                                                         |
+
+`v_shopping_purchase_lines` це справжні покупки за справжньою ціною (без завдатків, повернень,
+сторно й повністю знижених рядків); `v_shopping_list_targets` це те, з чим може збігтися відкрита
+позиція. Обидві `security_invoker`.
+
+Після перейменування магазину в реєстрі (рецепт у [deploy.md](deploy.md)) ці таблиці
+переписуються на нову назву порожнім оновленням: `update public.store_opening_hours set store = store`
+і так само `shopping_list_items.preferred_store`, `shopping_store_preferences.stores`,
+`store_hours_exceptions.store`. Без цього день, змінений уже під новою назвою, ляже другим рядком.
+
+Відкладені тригери `trg_receipts_cross_off_shopping`, `trg_items_cross_off_shopping` і
+`trg_products_cross_off_shopping` спрацьовують при `COMMIT` і ніколи не валять запис. Міграція, що
+оновлює ці колонки й далі робить `ALTER TABLE` тієї ж таблиці, потребує між ними
+`SET CONSTRAINTS ALL IMMEDIATE`.
+
+---
+
 ## Storage bucket `receipts`
 
 Приватний bucket для фото чеків.
@@ -867,6 +992,51 @@ insert into storage.buckets (id, name, public) values ('receipts', 'receipts', f
 - Public URLs не використовуються (bucket `public = false`).
 
 ---
+
+## Сповіщення в Telegram і пробудження Claude
+
+Міграція `20261229120000_notifications_and_agent_wakeup.sql`
+([ADR-0038](decisions/0038-telegram-notifications-and-claude-wakeup.md)). Рядки створює сама база,
+тому id тут `uuid` у вигляді тексту або `bigint identity`, а не ULID.
+
+- **`telegram_recipients`.** Один рядок на користувача: `owner_email` (unique), `chat_id` (unique),
+  `kinds text[]` (`photo_request`, `attention`, `advice`, `info`), `linked_at`, `unreachable_at`
+  (бота заблоковано). Користувач читає лише свій рядок; колонку `chat_id` клієнтам не видано, тому
+  `select` має перелічувати колонки.
+- **`telegram_link_codes`.** SHA-256 одноразових кодів для `/start`, строк дії 15 хвилин.
+- **`notifications`.** Повідомлення: `kind`, `title` (до 200), `body` (до 8000), `url` (лише шлях
+  застосунку, наприклад `/settings`), `dedupe_key` (unique). Старші за 180 днів видаляються.
+- **`notification_deliveries`.** Доставка одному отримувачу. `status`: `pending → sending → sent`,
+  або `failed` чи `expired` (старша за добу). `claim_id` і `lease_until` не дають двом викликам
+  надіслати одне повідомлення.
+- **`agent_wakeup_requests`.** Причини, які чекають на запуск: `reason` (код у snake_case) і
+  `dedupe_key`, унікальний серед тих, що чекають. Після успішного запуску рядки видаляються.
+  Причину `still_waiting` ставить сама база для файлів, які лишилися після попереднього запуску
+  (`requeue_agent_leftovers()`).
+- **`agent_wakeups`.** Спроби запуску: `status` (`firing`, `started`, `unknown`, `failed`),
+  `reasons` (`{"код": кількість}`), `may_have_started`, `session_url`, `http_status`. Читають усі
+  користувачі з allowlist.
+- **`agent_dispatch_state`.** Один рядок: стан секретів, паузи, `min_gap_minutes`, `daily_cap`,
+  `app_url`. Сторінка налаштувань бачить його через `notification_overview()`.
+
+RPC лише для `service_role`:
+
+- `enqueue_notification(p_kind, p_title, p_body, p_url, p_dedupe_key)` повертає id або `null` для
+  повторного ключа. Понад 60 на добу — помилка `Notification rate limit exceeded`.
+- `request_agent_wakeup(p_reason, p_dedupe_key)`. Повтор ключа нічого не робить, поки такий самий
+  запит ще чекає.
+- Для `agent-dispatch`: `begin_agent_dispatch`, `record_telegram_bot`,
+  `claim_notification_delivery`, `complete_notification_delivery`, `claim_agent_wakeup`,
+  `complete_agent_wakeup`.
+- Для `telegram-webhook`: `link_telegram_chat`, `stop_telegram_chat`, `resume_telegram_chat`.
+
+RPC для браузера (з перевіркою allowlist): `create_telegram_link_code`, `unlink_telegram`,
+`set_notification_kinds`, `send_test_notification`, `request_notification_status_check`,
+`notification_overview`.
+
+Тригери `trg_receipt_import_file_wake_agent_*`, `trg_packaging_inbox_file_wake_agent` і
+відкладений `trg_receipt_wake_agent` створюють запити на запуск. Власні помилки вони перетворюють
+на `WARNING`, тому не можуть зірвати збереження чека.
 
 ## Views: `v_stats_by_*`
 

@@ -1,56 +1,43 @@
-// HTTP handler for receipt emails pushed by the owner's Apps Script.
-// Runtime-portable: no Deno globals here (those live in index.ts and config.ts).
+// HTTP handler for receipt emails and Drive files pushed by the owner's Apps
+// Script. Runtime-portable: no Deno globals here (those live in index.ts and
+// config.ts).
 //
 // The caller is authenticated by a per-user ingest token whose SHA-256 hash is
 // the only copy the database keeps. The token can list which Gmail message ids
-// are new and register a message's documents into the import queue; it cannot
-// read anything back.
+// and Drive files are new and register their documents; it cannot read anything
+// back.
 
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { base64ToBytes, sha256Hex } from '../_shared/encoding.ts';
+import { drivePending, ingestDriveFile } from './drive-ingest.ts';
 import {
   type EmailDocument,
   MAX_RAW_EMAIL_BYTES,
   parseEmail,
   type ParsedEmail,
 } from './email-document.ts';
+import {
+  assertWithinLimits,
+  type EmailSource,
+  type IngestDeps,
+  isBefore,
+  lookupInChunks,
+  parseTimestamp,
+  registerUploads,
+  removeObjects,
+  RequestError,
+} from './ingest-source.ts';
+
+export type { EmailSource, IngestDeps } from './ingest-source.ts';
 
 const BUCKET = 'receipts';
 // base64 grows the message by a third; the JSON envelope adds a little more.
 const MAX_REQUEST_BYTES = Math.ceil((MAX_RAW_EMAIL_BYTES * 4) / 3) + 64 * 1024;
 const MAX_PENDING_IDS = 500;
-// Mirrors the limit enforced by register_email_import_message, checked here
-// too so that a stolen token cannot keep filling Storage past it.
-const MAX_MESSAGES_PER_DAY = 30;
 const TOKEN_PATTERN = /^Bearer (fte_[A-Za-z0-9_-]{43})$/;
 const MESSAGE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
-export type IngestDeps = {
-  db: SupabaseClient;
-  newId: () => string;
-  log: Pick<Console, 'info' | 'warn' | 'error'>;
-};
-
-export type EmailSource = {
-  id: string;
-  owner_email: string;
-  paid_by: string;
-  allowed_sender_domains: string[];
-  import_after: string;
-  messages_last_day: number;
-};
-
 type RegisteredFile = { id: string; status: string };
 type Registration = { status: string; batch_id?: string | null; files?: RegisteredFile[] };
-
-class RequestError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 
 export function createHandler(
   deps: IngestDeps,
@@ -68,6 +55,13 @@ export function createHandler(
       const body = await readJson(request);
       if (body.op === 'pending') return json(await pending(deps, source, body));
       if (body.op === 'ingest') return json(await ingest(deps, source, body, parse));
+      if (body.op === 'drive_pending') return json(await drivePending(deps, source, body));
+      if (body.op === 'ingest_drive_receipt') {
+        return json(await ingestDriveFile(deps, source, 'receipts', body));
+      }
+      if (body.op === 'ingest_drive_product') {
+        return json(await ingestDriveFile(deps, source, 'products', body));
+      }
       throw new RequestError(400, 'Unknown op');
     } catch (error) {
       if (error instanceof RequestError) return json({ error: error.message }, error.status);
@@ -115,14 +109,14 @@ async function pending(
     throw new RequestError(400, `message_ids must be up to ${String(MAX_PENDING_IDS)} Gmail ids`);
   }
   const unique = [...new Set(ids as string[])];
-  if (unique.length === 0) return { wanted: [] };
-  const { data, error } = await deps.db
-    .from('email_import_messages')
-    .select('provider_message_id')
-    .eq('source_id', source.id)
-    .in('provider_message_id', unique);
-  if (error) throw new Error('Message lookup failed');
-  const known = new Set((data ?? []).map((row) => String(row.provider_message_id)));
+  const rows = await lookupInChunks<{ provider_message_id: string }>(unique, (chunk) =>
+    deps.db
+      .from('email_import_messages')
+      .select('provider_message_id')
+      .eq('source_id', source.id)
+      .in('provider_message_id', chunk),
+  );
+  const known = new Set(rows.map((row) => row.provider_message_id));
   return { wanted: unique.filter((id) => !known.has(id)) };
 }
 
@@ -139,7 +133,6 @@ async function ingest(
   if (typeof body.raw !== 'string' || body.raw.length === 0) {
     throw new RequestError(400, 'raw must be the base64url-encoded message');
   }
-  const internalDate = typeof body.internal_date === 'number' ? new Date(body.internal_date) : null;
   let raw: Uint8Array;
   try {
     raw = base64ToBytes(body.raw);
@@ -147,23 +140,23 @@ async function ingest(
     throw new RequestError(400, 'raw is not valid base64');
   }
   if (raw.byteLength > MAX_RAW_EMAIL_BYTES) throw new RequestError(413, 'Message too large');
-  if (source.messages_last_day >= MAX_MESSAGES_PER_DAY) {
-    throw new RequestError(429, 'Daily limit reached');
-  }
 
   // A message the parser cannot read is recorded as skipped; otherwise the
-  // script would resend it every hour.
+  // script would resend it forever.
   const email = await parse(raw).catch(() => null);
-  const receivedAt =
-    internalDate && !Number.isNaN(internalDate.getTime()) ? internalDate : (email?.sentAt ?? null);
+  const receivedAt = parseTimestamp(body.internal_date) ?? email?.sentAt ?? null;
   const reason = email ? skipReason(source, email, receivedAt) : 'unparseable_email';
   const documents = reason || !email ? [] : email.documents;
+  if (documents.length > 0) {
+    const newBytes = documents.reduce((sum, document) => sum + document.bytes.byteLength, 0);
+    assertWithinLimits(source, source.messages_last_day, newBytes);
+  }
   const files = await uploadDocuments(deps, source, documents);
-  const paths = files.map(({ descriptor }) => descriptor.storage_path);
 
-  let registration: Registration;
-  try {
-    const { data, error } = await deps.db.rpc('register_email_import_message', {
+  const registration = (await registerUploads(
+    deps,
+    'register_email_import_message',
+    {
       p_source_id: source.id,
       p_message: {
         id: deps.newId(),
@@ -175,22 +168,17 @@ async function ingest(
       },
       p_batch_id: deps.newId(),
       p_files: files.map(({ descriptor }) => descriptor),
-    });
-    if (error?.message?.includes('rate limit')) {
-      throw new RequestError(429, 'Daily limit reached');
-    }
-    if (error) throw new Error('Message registration failed');
-    registration = (data ?? { status: 'known' }) as Registration;
-  } catch (error) {
-    await removeObjects(deps, paths);
-    throw error;
-  }
+    },
+    BUCKET,
+    files.map(({ descriptor }) => descriptor.storage_path),
+  )) as Registration;
 
   const queued = new Set(
     (registration.files ?? []).filter((file) => file.status === 'queued').map((file) => file.id),
   );
   await removeObjects(
     deps,
+    BUCKET,
     files
       .filter(({ descriptor }) => !queued.has(descriptor.id))
       .map(({ descriptor }) => descriptor.storage_path),
@@ -214,9 +202,7 @@ function skipReason(
   email: ParsedEmail,
   receivedAt: Date | null,
 ): string | null {
-  if (receivedAt && receivedAt.getTime() < new Date(source.import_after).getTime()) {
-    return 'before_import_after';
-  }
+  if (isBefore(receivedAt, source.import_after)) return 'before_import_after';
   // A Gmail filter matches the From header by substring, so a stranger's own
   // authenticated domain can land under the label too; both checks are needed.
   if (!senderDomainAllowed(email.senderAddress, source.allowed_sender_domains)) {
@@ -274,17 +260,12 @@ async function uploadDocuments(
   } catch (error) {
     await removeObjects(
       deps,
+      BUCKET,
       uploaded.map(({ descriptor }) => descriptor.storage_path),
     );
     throw error;
   }
   return uploaded;
-}
-
-async function removeObjects(deps: IngestDeps, paths: string[]): Promise<void> {
-  if (paths.length === 0) return;
-  const { error } = await deps.db.storage.from(BUCKET).remove(paths);
-  if (error) deps.log.warn('orphaned email import objects', { count: paths.length });
 }
 
 function json(body: unknown, status = 200): Response {

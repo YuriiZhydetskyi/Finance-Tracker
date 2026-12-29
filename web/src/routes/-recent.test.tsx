@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Receipt } from '@finance-tracker/domain';
 import { routeTree } from '@/routeTree.gen';
+import { PRELOAD_ROUTE_TIMEOUT_MS, preloadRoute } from '@/test/preload-route';
 import { withAbortSignal } from '@/test/with-abort-signal';
 
 type ReceiptsResult = { data: Partial<Receipt>[]; error: null };
@@ -69,6 +70,8 @@ async function openRecent(url = '/recent') {
   await screen.findByText('Останні чеки');
   return router;
 }
+
+beforeAll(() => preloadRoute('/recent'), PRELOAD_ROUTE_TIMEOUT_MS);
 
 describe('/recent with a hand-edited URL', () => {
   beforeEach(() => {

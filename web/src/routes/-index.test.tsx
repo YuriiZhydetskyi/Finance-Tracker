@@ -6,6 +6,7 @@ import { productsQueryOptions } from '@/features/products/api/use-products';
 import { receiptsQueryOptions } from '@/features/receipts/api/use-receipts';
 import { searchToFilters } from '@/features/receipts/recent-search';
 import { routeTree } from '@/routeTree.gen';
+import { PRELOAD_ROUTE_TIMEOUT_MS, preloadRoute } from '@/test/preload-route';
 
 const tables = vi.hoisted(() => ({ requested: [] as string[] }));
 
@@ -38,6 +39,8 @@ vi.mock('@/features/auth', () => ({
   Header: () => null,
   RequireAuth: ({ children }: { children: React.ReactNode }) => children,
 }));
+
+beforeAll(() => preloadRoute('/'), PRELOAD_ROUTE_TIMEOUT_MS);
 
 describe('home page prefetching', () => {
   it('warms the unfiltered /recent list and the category and product lists', async () => {
