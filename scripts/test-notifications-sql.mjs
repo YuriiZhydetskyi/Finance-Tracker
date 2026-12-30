@@ -227,6 +227,18 @@ try {
   assert.equal(await tick(), false);
   assert.equal(await one('select count(*)::int from net.calls'), 0);
 
+  // ── Monthly cleanup of the two service logs ──────────────────────────────
+  await db.exec(await migrationText('20261230100000_log_cleanup.sql'));
+  assert.deepEqual(
+    await q(`select jobname, schedule from cron.job where jobname <> 'agent-dispatch'
+             order by schedule`),
+    [
+      { jobname: 'job-history-cleanup', schedule: '0 3 1 * *' },
+      { jobname: 'job-history-vacuum', schedule: '10 3 1 * *' },
+      { jobname: 'http-response-vacuum', schedule: '20 3 1 * *' },
+    ],
+  );
+
   // ── Linking: one-time, short-lived, hashed codes ─────────────────────────
   const code = (email, url = 'https://app.example.com') =>
     asUser(db, email, 'select public.create_telegram_link_code($1) as code', [url]).then(
