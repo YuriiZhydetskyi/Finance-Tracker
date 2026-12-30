@@ -21,3 +21,4 @@ export * from './shopping-list';
 export * from './shopping-hours';
 export * from './shopping-price';
 export * from './shopping-plan';
+export * from './settlement';

@@ -755,13 +755,15 @@ Email-allowlist gating для всіх RLS policies.
 
 ```sql
 create table public.app_users (
-  email text primary key
+  email text primary key,
+  household_side text check (household_side in ('his', 'hers'))
 );
 ```
 
-| Колонка | Тип       | Приклад           |
-| ------- | --------- | ----------------- |
-| `email` | text (PK) | `you@example.com` |
+| Колонка          | Тип       | Приклад           | Навіщо                                                                      |
+| ---------------- | --------- | ----------------- | --------------------------------------------------------------------------- |
+| `email`          | text (PK) | `you@example.com` | allowlist                                                                   |
+| `household_side` | text NULL | `his`             | хто цей запис у `items.consumed_by`; не більше одного на сторону (ADR-0040) |
 
 **Правила:**
 
@@ -1038,6 +1040,39 @@ RPC для браузера (з перевіркою allowlist): `create_telegra
 відкладений `trg_receipt_wake_agent` створюють запити на запуск. Власні помилки вони перетворюють
 на `WARNING`, тому не можуть зірвати збереження чека.
 
+## Взаєморозрахунки (ADR-0040)
+
+Борг не зберігається: він рахується з чеків і записаних повернень.
+
+```sql
+create table public.settlement_settings (
+  id          boolean primary key default true check (id),  -- рівно один рядок
+  start_date  date not null
+);
+
+create table public.settlement_payments (
+  id          text primary key,
+  date        date not null,
+  paid_by     text not null check (paid_by like '%@%'),
+  paid_to     text not null check (paid_to like '%@%'),
+  amount_eur  numeric(12, 2) not null check (amount_eur > 0),
+  note        text,
+  created_at  timestamptz not null default now(),
+  check (paid_by <> paid_to)
+);
+```
+
+- `settlement_settings`: allowlisted читають, пише лише SQL editor. Без рядка враховуються всі чеки.
+- `settlement_payments`: повернення готівкою; allowlisted читають і пишуть.
+- RPC `settlement_breakdown(p_date_from date default null)` (`security invoker`) повертає
+  `month, payer_side, kind, total_eur, his_share_eur, items_count`: `kind` це `shared` / `his` /
+  `hers` / `custom`, `payer_side = null` означає платника без `household_side`. Її частка дорівнює
+  `total_eur - his_share_eur`.
+- Залишок із цих рядків рахує
+  [`packages/domain/src/settlement.ts`](../packages/domain/src/settlement.ts).
+
+---
+
 ## Views: `v_stats_by_*`
 
 4 read-only view-и для дашборду на `/stats`. Усі з `security_invoker = on` — RLS успадковується з базових таблиць.
@@ -1201,7 +1236,6 @@ Edge Function `parse-receipt` ── викликається browser-side че�
 
 Документуємо, щоб не забути обговорити при додаванні. **НЕ** реалізовуй без явної потреби:
 
-- `settlements` (хто кому винен) — нова таблиця, новий ADR.
 - `spoilage` як окрема таблиця (поточно `wasted_qty` колонка) — додати лише при потребі багатоетапного списання.
 - `product_prices` як матеріалізована view — додати лише при проблемах з продуктивністю аналітики.
 - `errors` лог — для логування helper-помилок API/UI.

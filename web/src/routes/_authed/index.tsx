@@ -81,6 +81,9 @@ function HomeNav() {
           <Link to="/stats">
             <Button variant="secondary">Статистика</Button>
           </Link>
+          <Link to="/settlement">
+            <Button variant="secondary">Хто кому винен</Button>
+          </Link>
           <Link to="/reconcile">
             <Button variant="secondary">Звірка виписки</Button>
           </Link>

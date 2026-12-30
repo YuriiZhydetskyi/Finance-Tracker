@@ -309,12 +309,15 @@ export type Database = {
       app_users: {
         Row: {
           email: string;
+          household_side: string | null;
         };
         Insert: {
           email: string;
+          household_side?: string | null;
         };
         Update: {
           email?: string;
+          household_side?: string | null;
         };
         Relationships: [];
       };
@@ -1733,6 +1736,51 @@ export type Database = {
         };
         Relationships: [];
       };
+      settlement_payments: {
+        Row: {
+          amount_eur: number;
+          created_at: string;
+          date: string;
+          id: string;
+          note: string | null;
+          paid_by: string;
+          paid_to: string;
+        };
+        Insert: {
+          amount_eur: number;
+          created_at?: string;
+          date: string;
+          id: string;
+          note?: string | null;
+          paid_by: string;
+          paid_to: string;
+        };
+        Update: {
+          amount_eur?: number;
+          created_at?: string;
+          date?: string;
+          id?: string;
+          note?: string | null;
+          paid_by?: string;
+          paid_to?: string;
+        };
+        Relationships: [];
+      };
+      settlement_settings: {
+        Row: {
+          id: boolean;
+          start_date: string;
+        };
+        Insert: {
+          id?: boolean;
+          start_date: string;
+        };
+        Update: {
+          id?: boolean;
+          start_date?: string;
+        };
+        Relationships: [];
+      };
       shopping_advice: {
         Row: {
           body: string;
@@ -3052,6 +3100,17 @@ export type Database = {
       start_agent_run: {
         Args: { p_id: string; p_token_id: string; p_trigger?: string };
         Returns: Json;
+      };
+      settlement_breakdown: {
+        Args: { p_date_from?: string };
+        Returns: {
+          his_share_eur: number;
+          items_count: number;
+          kind: string;
+          month: string;
+          payer_side: string;
+          total_eur: number;
+        }[];
       };
       shopping_list_overview: { Args: never; Returns: Json };
       shopping_receipt_matches: {

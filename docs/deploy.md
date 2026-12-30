@@ -596,6 +596,20 @@ npx supabase functions deploy process-receipt-imports --no-verify-jwt
 Нові секрети функцій: `TELEGRAM_BOT_TOKEN`, `CLAUDE_FIRE_URL`, `CLAUDE_FIRE_TOKEN`. Без них відповідна
 частина мовчить, решта працює. Після зміни токена бота webhook треба зареєструвати ще раз.
 
+## Увімкнути «Хто кому винен» (ADR-0040)
+
+Міграція `20261230120000_settlement.sql` лише додає таблиці. Один раз після неї в Studio → SQL editor
+вкажіть, чий обліковий запис «Він», чий «Вона», і з якої дати рахувати (без рядка з датою
+враховуються всі чеки):
+
+```sql
+update public.app_users set household_side = 'his'  where email = '<email його>';
+update public.app_users set household_side = 'hers' where email = '<email її>';
+
+insert into public.settlement_settings (start_date) values ('<YYYY-MM-DD>')
+  on conflict (id) do update set start_date = excluded.start_date;
+```
+
 ## Заголовки безпеки
 
 `web/public/_headers` задає для Cloudflare Pages `nosniff`, `X-Frame-Options: DENY`,
