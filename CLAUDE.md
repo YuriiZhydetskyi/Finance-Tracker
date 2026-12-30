@@ -131,7 +131,7 @@ finance-tracker/
 │   └── styles/tailwind.css
 ├── packages/domain/src/           # vendor-free domain logic + tests
 ├── supabase/
-│   ├── migrations/                # 60 timestamped SQL files (see folder); key ones: initial_schema,
+│   ├── migrations/                # 61 timestamped SQL files (see folder); key ones: initial_schema,
 │   │                              # background_receipt_imports, multilingual_product_taxonomy,
 │   │                              # purchase_correction_rules, packaged_products, save_receipt_bundle
 │   ├── functions/

@@ -489,6 +489,19 @@ npx supabase db reset                      # локально
 
 ## Troubleshooting
 
+### База росте або Supabase пише про ліміт 500 МБ
+
+Найчастіше це службові журнали, а не дані: `cron.job_run_details` (кожен запуск планувальника) і
+`net._http_response`. Першого числа щомісяця їх чистить міграція `20261230100000_log_cleanup.sql`.
+Розміри таблиць:
+
+```sql
+select c.oid::regclass, pg_size_pretty(pg_total_relation_size(c.oid))
+  from pg_class c where c.relkind = 'r' order by pg_total_relation_size(c.oid) desc limit 8;
+```
+
+Очистити вручну можна тими самими трьома командами, що є в міграції.
+
 ### Magic link редіректить на localhost
 
 Supabase Auth Site URL не оновлений. Studio → Authentication → URL Configuration → виправити Site URL і Redirect URLs.
