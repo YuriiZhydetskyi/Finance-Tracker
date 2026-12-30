@@ -40,7 +40,10 @@ async function expectFailure(promise, code, why) {
 }
 
 let sequence = 0;
-const nextId = (prefix) => ULID(`${prefix}${String((sequence += 1)).padStart(6, '0')}`);
+const nextId = (prefix) => {
+  sequence += 1;
+  return ULID(`${prefix}${String(sequence).padStart(6, '0')}`);
+};
 
 /** A receipt whose lines are `[total_eur, consumed_by]` pairs. */
 async function receipt(date, paidBy, lines) {
@@ -141,7 +144,7 @@ assert.deepEqual(
 // ── RLS ─────────────────────────────────────────────────────────────────────
 assert.deepEqual(await breakdown(STRANGER), []);
 await expectFailure(
-  asRole('anon', null, 'select * from public.settlement_breakdown()'),
+  () => asRole('anon', null, 'select * from public.settlement_breakdown()'),
   '42501',
   'anon cannot call the sums',
 );

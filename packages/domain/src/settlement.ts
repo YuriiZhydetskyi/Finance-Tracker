@@ -117,7 +117,7 @@ export function settlementMonths(
 ): string[] {
   const months = new Set(sums.map((sum) => sum.month));
   for (const repayment of repayments) months.add(repayment.date.slice(0, 7));
-  return [...months].sort().reverse();
+  return [...months].sort((a, b) => b.localeCompare(a));
 }
 
 export const SettlementPaymentSchema = z

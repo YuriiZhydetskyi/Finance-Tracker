@@ -4,14 +4,15 @@ import {
   summarizeSettlement,
   type HouseholdSide,
   type SettlementRepayment,
+  type SettlementSum,
 } from '@finance-tracker/domain';
 import { ErrorDetails } from '@/shared/ui/ErrorDetails';
 import { PageTitle } from '@/shared/ui/PageTitle';
 import { formatDate } from '@/shared/utils/format-date';
 import { formatMoney } from '@/shared/utils/format-money';
 import { useHousehold } from '../api/use-household';
-import { usePersonalPurchases } from '../api/use-personal-purchases';
-import { useSettlementPayments } from '../api/use-settlement-payments';
+import { usePersonalPurchases, type PersonalPurchase } from '../api/use-personal-purchases';
+import { useSettlementPayments, type SettlementPaymentRow } from '../api/use-settlement-payments';
 import { useSettlementSums } from '../api/use-settlement-sums';
 import { debtText, repaidText } from '../labels';
 import { BreakdownTable } from './BreakdownTable';
@@ -24,11 +25,13 @@ type Props = Readonly<{
   onMonthChange: (month: string) => void;
 }>;
 
+type Emails = Record<HouseholdSide, string>;
+
 export function SettlementPage({ month, onMonthChange }: Props) {
   const household = useHousehold();
   const his = household.data?.emails.his;
   const hers = household.data?.emails.hers;
-  const emails: Record<HouseholdSide, string> | null = his && hers ? { his, hers } : null;
+  const emails: Emails | null = his && hers ? { his, hers } : null;
   const startDate = household.data?.startDate ?? null;
   const sums = useSettlementSums(startDate, emails !== null);
   const payments = useSettlementPayments(startDate, emails !== null);
@@ -75,32 +78,72 @@ export function SettlementPage({ month, onMonthChange }: Props) {
     );
   }
 
+  return (
+    <div className="space-y-4">
+      {heading}
+      <SettlementDetails
+        emails={emails}
+        startDate={startDate}
+        sums={sums.data}
+        payments={payments.data}
+        month={month}
+        onMonthChange={onMonthChange}
+        purchases={purchases}
+      />
+    </div>
+  );
+}
+
+/** Repayments between the two accounts, named by side; anything else is ignored. */
+function toRepayments(
+  payments: readonly SettlementPaymentRow[],
+  emails: Emails,
+): SettlementRepayment[] {
   const sideOf = (email: string): HouseholdSide | null => {
     if (email === emails.his) return 'his';
     return email === emails.hers ? 'hers' : null;
   };
-  const repayments: SettlementRepayment[] = payments.data.flatMap((payment) => {
+  return payments.flatMap((payment) => {
     const from = sideOf(payment.paid_by);
     return from && sideOf(payment.paid_to)
       ? [{ date: payment.date, from_side: from, amount_eur: payment.amount_eur }]
       : [];
   });
+}
 
-  const months = settlementMonths(sums.data, repayments);
+type DetailsProps = Readonly<{
+  emails: Emails;
+  startDate: string | null;
+  sums: SettlementSum[];
+  payments: SettlementPaymentRow[];
+  month: string | undefined;
+  onMonthChange: (month: string) => void;
+  purchases: PurchasesQuery;
+}>;
+
+function SettlementDetails({
+  emails,
+  startDate,
+  sums,
+  payments,
+  month,
+  onMonthChange,
+  purchases,
+}: DetailsProps) {
+  const repayments = toRepayments(payments, emails);
+  const months = settlementMonths(sums, repayments);
   const selected = month !== undefined && months.includes(month) ? month : (months[0] ?? null);
-  const total = summarizeSettlement(sums.data, repayments);
+  const total = summarizeSettlement(sums, repayments);
   const monthly =
     selected === null
       ? null
       : summarizeSettlement(
-          sums.data.filter((sum) => sum.month === selected),
+          sums.filter((sum) => sum.month === selected),
           repayments.filter((repayment) => repayment.date.startsWith(selected)),
         );
 
   return (
-    <div className="space-y-4">
-      {heading}
-
+    <>
       <section
         aria-label="Борг зараз"
         className="rounded-md border border-emerald-200 bg-emerald-50 p-4"
@@ -111,13 +154,10 @@ export function SettlementPage({ month, onMonthChange }: Props) {
       </section>
 
       {total.unknown_payer_items > 0 && (
-        <p
-          role="status"
-          className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
-        >
+        <output className="block rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Не враховано {formatMoney(total.unknown_payer_eur)} (позицій: {total.unknown_payer_items}
           ): їх оплачено не з вашої пари облікових записів.
-        </p>
+        </output>
       )}
 
       {selected !== null && monthly ? (
@@ -135,18 +175,32 @@ export function SettlementPage({ month, onMonthChange }: Props) {
 
       <Repayments
         emails={emails}
-        payments={payments.data}
+        payments={payments}
         startDate={startDate}
         debtor={debtOf(total.balance_eur)?.from ?? 'hers'}
       />
 
-      {purchases.isError ? (
-        <ErrorDetails error={purchases.error} label="Не вдалося завантажити особисті покупки" />
-      ) : purchases.data ? (
-        <PersonalPurchases emails={emails} purchases={purchases.data} month={selected} />
-      ) : (
-        <p className="text-sm text-slate-500">Завантажую особисті покупки…</p>
-      )}
-    </div>
+      <PurchasesSection emails={emails} purchases={purchases} month={selected} />
+    </>
   );
+}
+
+type PurchasesQuery = Readonly<{
+  data: PersonalPurchase[] | undefined;
+  error: Error | null;
+  isError: boolean;
+}>;
+
+function PurchasesSection({
+  emails,
+  purchases,
+  month,
+}: Readonly<{ emails: Emails; purchases: PurchasesQuery; month: string | null }>) {
+  if (purchases.isError) {
+    return <ErrorDetails error={purchases.error} label="Не вдалося завантажити особисті покупки" />;
+  }
+  if (!purchases.data) {
+    return <p className="text-sm text-slate-500">Завантажую особисті покупки…</p>;
+  }
+  return <PersonalPurchases emails={emails} purchases={purchases.data} month={month} />;
 }
