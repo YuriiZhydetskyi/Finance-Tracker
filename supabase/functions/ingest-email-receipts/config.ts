@@ -3,7 +3,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { ulid } from '../_shared/encoding.ts';
-import type { IngestDeps } from './handler.ts';
+import type { IngestDeps } from './ingest-source.ts';
 
 function requiredEnv(name: string): string {
   const value = Deno.env.get(name);

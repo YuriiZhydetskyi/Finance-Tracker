@@ -1,16 +1,18 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type * as EmailImports from '../api/email-imports';
-import type { EmailImportMessage, EmailImportSource } from '../api/email-imports';
+import type { DriveImportFile, EmailImportMessage, EmailImportSource } from '../api/email-imports';
 import { GmailImportSettings } from './GmailImportSettings';
 
-const { createMock, retryMock, revokeMock, state } = vi.hoisted(() => ({
+const { createMock, retryMock, revokeMock, setModeMock, state } = vi.hoisted(() => ({
   createMock: vi.fn(),
   retryMock: vi.fn(),
   revokeMock: vi.fn(),
+  setModeMock: vi.fn(),
   state: {
     sources: [] as EmailImportSource[],
     messages: [] as EmailImportMessage[],
+    driveFiles: [] as DriveImportFile[],
   },
 }));
 
@@ -28,6 +30,8 @@ vi.mock('../api/email-imports', async () => {
     parseSenderDomains: actual.parseSenderDomains,
     useEmailImportSources: () => ({ data: state.sources, isSuccess: true, isError: false }),
     useEmailImportMessages: () => ({ data: state.messages, error: null }),
+    useDriveImportFiles: () => ({ data: state.driveFiles, error: null }),
+    useSetEmailImportRecognitionMode: () => ({ ...idle, mutate: setModeMock }),
     useCreateEmailImportSource: () => ({ ...idle, mutateAsync: createMock }),
     useSetEmailImportSenderDomains: () => ({ ...idle, mutate: vi.fn() }),
     useRevokeEmailImportSource: () => ({ ...idle, mutate: revokeMock }),
@@ -46,6 +50,7 @@ const SOURCE: EmailImportSource = {
   token_hint: 'Ab9z',
   allowed_sender_domains: ['amazon.de', 'edeka.de'],
   import_after: '2026-10-26T00:00:00Z',
+  recognition_mode: 'agent',
   last_used_at: null,
   revoked_at: null,
   created_at: '2026-10-26T10:00:00Z',
@@ -54,9 +59,11 @@ const SOURCE: EmailImportSource = {
 beforeEach(() => {
   state.sources = [];
   state.messages = [];
+  state.driveFiles = [];
   createMock.mockReset();
   retryMock.mockReset();
   revokeMock.mockReset();
+  setModeMock.mockReset();
 });
 
 describe('GmailImportSettings', () => {
@@ -95,6 +102,55 @@ describe('GmailImportSettings', () => {
     expect(revokeMock).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Відкликати' }));
     expect(revokeMock).toHaveBeenCalledWith(SOURCE.id);
+  });
+
+  it('leaves recognition to Claude until the owner chooses the paid API', async () => {
+    state.sources = [SOURCE];
+    const user = userEvent.setup();
+    render(<GmailImportSettings />);
+
+    const choice = screen.getByRole('group', { name: 'Хто розпізнає нові документи' });
+    expect(within(choice).getByRole('radio', { name: /Claude за підпискою/ })).toBeChecked();
+    const paid = within(choice).getByRole('radio', { name: /Платний API одразу/ });
+    expect(paid).not.toBeChecked();
+    await user.click(paid);
+    expect(setModeMock).toHaveBeenCalledWith({ id: SOURCE.id, mode: 'automatic' });
+  });
+
+  it('lists Drive files and explains why one was skipped', () => {
+    const file: DriveImportFile = {
+      id: '01DRIVE000000000000000000A',
+      source_id: SOURCE.id,
+      folder: 'products',
+      provider_file_id: 'driveFile1',
+      revision: 'r1',
+      original_filename: 'IMG_1.HEIC',
+      file_created_at: '2026-12-28T10:00:00Z',
+      byte_size: 100,
+      content_sha256: null,
+      status: 'skipped',
+      reason: 'unsupported_type:heic',
+      batch_id: null,
+      created_at: '2026-12-28T10:05:00Z',
+    };
+    state.driveFiles = [
+      file,
+      {
+        ...file,
+        id: '01DRIVE000000000000000000B',
+        folder: 'receipts',
+        original_filename: 'Scan.pdf',
+        status: 'imported',
+        reason: null,
+      },
+    ];
+    render(<GmailImportSettings />);
+
+    const skipped = screen.getByText('IMG_1.HEIC').closest('li') as HTMLElement;
+    expect(within(skipped).getByText(/Етикетки/)).toBeInTheDocument();
+    expect(within(skipped).getByText(/HEIC не підтримується/)).toBeInTheDocument();
+    const imported = screen.getByText('Scan.pdf').closest('li') as HTMLElement;
+    expect(within(imported).getByText('отримано')).toBeInTheDocument();
   });
 
   it('explains why a message was skipped and lets the owner retry it', async () => {

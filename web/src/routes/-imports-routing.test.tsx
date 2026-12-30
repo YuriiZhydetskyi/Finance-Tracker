@@ -1,6 +1,7 @@
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
 import { render, screen, waitFor } from '@testing-library/react';
 import { routeTree } from '@/routeTree.gen';
+import { PRELOAD_ROUTE_TIMEOUT_MS, preloadRoute } from '@/test/preload-route';
 
 vi.mock('@/features/auth', () => ({
   Header: () => null,
@@ -13,6 +14,8 @@ vi.mock('@/features/imports', () => ({
   ImportBatchDetail: ({ id }: { id: string }) => <div>Batch detail {id}</div>,
   useImportBatches: () => ({ data: [], isError: false }),
 }));
+
+beforeAll(() => preloadRoute('/imports/batch-123'), PRELOAD_ROUTE_TIMEOUT_MS);
 
 describe('imports routing', () => {
   it('renders batch details instead of the new batch page for /imports/$id', async () => {

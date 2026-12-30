@@ -58,6 +58,44 @@ describe('parseEmail', () => {
     expect(new TextDecoder().decode(email.documents[0]?.bytes.slice(0, 5))).toBe('%PDF-');
   });
 
+  it('detects a PDF receipt that is declared as application/octet-stream', async () => {
+    const email = await parseEmail(
+      rawEmail(
+        [
+          GMAIL_PASS.replaceAll('app.edeka.de', 'rewe.de'),
+          'From: REWE eBon <ebon@rewe.de>',
+          'Subject: Ihr REWE eBon',
+          'Date: Mon, 26 Oct 2026 13:05:00 +0000',
+          'MIME-Version: 1.0',
+          'Content-Type: multipart/mixed; boundary="b1"',
+        ].join('\r\n'),
+        [
+          '--b1',
+          'Content-Type: text/html; charset=utf-8',
+          '',
+          '<p>Ihr eBon im Anhang.</p>',
+          '--b1',
+          'Content-Type: application/octet-stream; name="REWE-eBon.pdf"',
+          'Content-Disposition: attachment; filename="REWE-eBon.pdf"',
+          'Content-Transfer-Encoding: base64',
+          '',
+          PDF_BASE64,
+          '--b1--',
+        ].join('\r\n'),
+      ),
+    );
+
+    expect(email.senderAddress).toBe('ebon@rewe.de');
+    expect(email.authentication).toBe('pass');
+    expect(email.documents).toEqual([
+      {
+        filename: 'REWE-eBon.pdf',
+        mimeType: 'application/pdf',
+        bytes: new TextEncoder().encode(atob(PDF_BASE64)),
+      },
+    ]);
+  });
+
   it('turns an HTML-only order email into a text document with an importer header', async () => {
     const email = await parseEmail(
       rawEmail(

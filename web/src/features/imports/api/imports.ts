@@ -21,6 +21,9 @@ export type ImportUploadTarget = Pick<
 export type ResumeUploadsResult = { resumed: number; unmatched: number };
 
 const FILE_STATUS_PAGE_SIZE = 1_000;
+const ACTIVE_POLL_MS = 5_000;
+// Files can wait for Claude for hours; nothing runs meanwhile.
+const WAITING_POLL_MS = 60_000;
 const UPLOAD_BASE_TIMEOUT_MS = 60_000;
 const UPLOAD_TIMEOUT_PER_MIB_MS = 20_000;
 const UPLOAD_RETRY_DELAYS_MS = [1_000, 3_000];
@@ -82,8 +85,16 @@ export function useImportBatches() {
       }));
     },
     refetchInterval: (query) =>
-      query.state.data?.some((batch) => batch.progress.active > 0) ? 5_000 : false,
+      pollInterval(
+        query.state.data?.some((batch) => batch.progress.active > 0),
+        query.state.data?.some((batch) => batch.progress.waiting > 0),
+      ),
   });
+}
+
+function pollInterval(active = false, waiting = false): number | false {
+  if (active) return ACTIVE_POLL_MS;
+  return waiting ? WAITING_POLL_MS : false;
 }
 
 async function fetchImportFileStatuses(
@@ -153,8 +164,9 @@ export function useImportBatch(id: string) {
       return { batch: batchResult.data, files: filesResult.data, attemptsByFile, canonicalFiles };
     },
     refetchInterval: (query) => {
-      const status = query.state.data?.batch.status;
-      return status === 'uploading' || status === 'processing' ? 5_000 : false;
+      if (!query.state.data) return false;
+      const { active, waiting } = summarizeImportProgress(query.state.data.files);
+      return pollInterval(active > 0, waiting > 0);
     },
   });
 }
@@ -278,15 +290,32 @@ export function useRequeueImportFile(batchId: string) {
   });
 }
 
+/** Sends a file that waits for Claude to the paid API models instead. */
+export function useRecognizeImportFileAutomatically(batchId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.rpc('recognize_import_file_automatically', {
+        p_file_id: id,
+      });
+      if (error) throw error;
+    },
+    onSuccess: async () =>
+      queryClient.invalidateQueries({ queryKey: importBatchQueryKey(batchId) }),
+  });
+}
+
 export function useDiscardImportFile(batchId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (file: ImportFile) => {
+      // Claude may have submitted the file a moment ago, and then the discard is
+      // refused. The original must still exist in that case.
+      const { error } = await supabase.rpc('discard_receipt_import_file', { p_file_id: file.id });
+      if (error) throw error;
       if (file.storage_path) {
         await photoStorage.remove(file.storage_path).catch(() => undefined);
       }
-      const { error } = await supabase.rpc('discard_receipt_import_file', { p_file_id: file.id });
-      if (error) throw error;
     },
     onSuccess: async () =>
       queryClient.invalidateQueries({ queryKey: importBatchQueryKey(batchId) }),

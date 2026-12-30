@@ -6,10 +6,12 @@ import type { Tables } from '@/shared/types/database.types';
 
 export type EmailImportSource = Omit<Tables<'email_import_sources'>, 'token_hash'>;
 export type EmailImportMessage = Tables<'email_import_messages'>;
+export type DriveImportFile = Tables<'drive_import_files'>;
+export type RecognitionMode = 'agent' | 'automatic';
 
 // token_hash is not granted to clients, so `select('*')` would be rejected.
 const SOURCE_COLUMNS =
-  'id, owner_email, paid_by, token_hint, allowed_sender_domains, import_after, last_used_at, revoked_at, created_at';
+  'id, owner_email, paid_by, token_hint, allowed_sender_domains, import_after, recognition_mode, last_used_at, revoked_at, created_at';
 const MESSAGE_LOG_LIMIT = 30;
 
 export const DEFAULT_SENDER_DOMAINS = [
@@ -20,6 +22,7 @@ export const DEFAULT_SENDER_DOMAINS = [
   'edeka.de',
   'google.com',
   'mybotshop.de',
+  'rewe.de',
   'toogoodtogo.com',
   'uber.com',
 ];
@@ -27,6 +30,7 @@ export const EMAIL_INGEST_URL = `${env.VITE_SUPABASE_URL.replace(/\/$/, '')}/fun
 
 export const emailImportSourcesQueryKey = ['email-import-sources'] as const;
 export const emailImportMessagesQueryKey = ['email-import-messages'] as const;
+export const driveImportFilesQueryKey = ['drive-import-files'] as const;
 
 export function parseSenderDomains(value: string): string[] {
   return [
@@ -70,6 +74,22 @@ export function useEmailImportMessages() {
   });
 }
 
+export function useDriveImportFiles() {
+  return useQuery({
+    queryKey: driveImportFilesQueryKey,
+    queryFn: async (): Promise<DriveImportFile[]> => {
+      const { data, error } = await supabase
+        .from('drive_import_files')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(MESSAGE_LOG_LIMIT);
+      if (error) throw error;
+      return data;
+    },
+    refetchInterval: 60_000,
+  });
+}
+
 type CreateSourceInput = { paidBy: string; importAfter: Date; senderDomains: string[] };
 
 /** Resolves to the plaintext token. The server keeps only its hash, so it is shown once. */
@@ -97,6 +117,20 @@ export function useSetEmailImportSenderDomains() {
       const { error } = await supabase.rpc('set_email_import_sender_domains', {
         p_id: id,
         p_sender_domains: senderDomains,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: emailImportSourcesQueryKey }),
+  });
+}
+
+export function useSetEmailImportRecognitionMode() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, mode }: { id: string; mode: RecognitionMode }) => {
+      const { error } = await supabase.rpc('set_email_import_recognition_mode', {
+        p_id: id,
+        p_recognition_mode: mode,
       });
       if (error) throw error;
     },

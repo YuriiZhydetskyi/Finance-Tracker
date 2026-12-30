@@ -327,6 +327,36 @@ Photo не видаляється — orphan у Storage. Periodic Storage sweep 
 (`store_name_patterns`) — дані, не код. Злиття вже наявних дублікатів — `merge_products` /
 `merge_duplicate_products`. Деталі, варіанти й відкат — у [ADR-0033](decisions/0033-canonical-store-names-and-product-merge.md).
 
+### Потік 7: чек із пошти або Drive (Claude, ADR-0036…0038)
+
+```
+Gmail, Drive ─ Apps Script (5 хв) ─► ingest-email-receipts ─► receipt_import_files: awaiting_agent
+                                                                packaging_inbox_files: new
+      тригери ─► agent_wakeup_requests ─ pg_cron ─► agent-dispatch ─ /fire ─► хмарний запуск Claude
+Claude ─ tools/agent/ft.mjs ─► agent-api ─► submit_agent_receipt_json ─► черга ─► worker ─► receipts
+                                          └► save_agent_card, photo_requests, enqueue_notification
+notifications ─ pg_cron ─► agent-dispatch ─► Telegram
+```
+
+- **Чеки.** `awaiting_agent` не має повідомлення PGMQ, тому платний worker такий файл не візьме. JSON
+  від Claude іде як `manual_json`: ті самі перевірки й фіналізація, без виклику AI-провайдера. Платний
+  API запускає лише власник: режимом `automatic` для підключення або кнопкою для файла.
+- **Двері.** `agent-api` приймає лише токен `fta_…` і пише лише через RPC для `service_role`, які самі
+  тримають ліміти. Токен додає проксі хмарного середовища, агент його не бачить.
+- **Пробудження.** `pg_cron` кожні 30 секунд дивиться в базі, чи є робота, і лише тоді викликає
+  функцію. Події збираються в один запуск; поки запуск триває, нового немає.
+- **Telegram.** `telegram-webhook` приймає `/start <код>` і `/stop`, решта повідомлень отримує сталу
+  відповідь.
+
+### Потік 8: список покупок (ADR-0039)
+
+Сторінка читає все одним RPC `shopping_list_overview()`: позиції з останніми цінами, вподобання,
+години роботи, винятки й пораду. Де що купувати, рахує чистий код `packages/domain/src/shopping-*.ts`
+без ШІ. Чек викреслює позиції через відкладені тригери на `receipts`, `items` і `products`, тому
+працюють усі шляхи збереження, а помилка у списку не валить збереження чека. Незбережені зміни
+накладаються на дані сервера під час читання й відправляються по черзі. Пораду пише лише
+`service_role` через `save_shopping_advice`.
+
 ## Точки розширення (ports)
 
 5 ports, кожен — interface + adapter + barrel в `web/src/shared/lib/`:

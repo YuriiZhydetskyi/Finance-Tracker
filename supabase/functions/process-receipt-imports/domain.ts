@@ -186,6 +186,7 @@ export function validateBulkDocument(value: unknown): BulkParsedDocument {
 export function validateManualReceiptSubmission(
   value: unknown,
   referenceValue: unknown,
+  submittedBy: 'user' | 'agent' = 'user',
 ): BulkParsedDocument {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('Ручний JSON має бути обʼєктом одного чека.');
@@ -220,7 +221,8 @@ export function validateManualReceiptSubmission(
   const parsed = validateBulkDocument({
     ...row,
     document_kind: 'receipt',
-    classification_reason: 'Користувач надіслав виправлений JSON.',
+    classification_reason:
+      submittedBy === 'agent' ? 'Claude надіслав JSON.' : 'Користувач надіслав виправлений JSON.',
   });
   const reference =
     referenceValue && typeof referenceValue === 'object' && !Array.isArray(referenceValue)
@@ -254,13 +256,29 @@ export function validateManualReceiptSubmission(
   return parsed;
 }
 
+/** An order mail prints no receipt rows; its text must at least hold this order number and total. */
+export function mailTextConfirmsOrder(
+  mailText: string,
+  merchantOrderId: unknown,
+  total: unknown,
+): boolean {
+  if (typeof merchantOrderId !== 'string' || typeof total !== 'number') return false;
+  const orderId = merchantOrderId.trim();
+  // 1.234,56 and 1,234.56 are the same amount as 1234.56.
+  const withoutThousands = mailText.replace(/(\d)[.,](?=\d{3}(?!\d))/g, '$1');
+  return (
+    orderId !== '' && mailText.includes(orderId) && amountAppearsInText(withoutThousands, total)
+  );
+}
+
 export function auditReceiptEvidence(
   parsed: BulkParsedDocument,
   options: { allowStructuredAmazonOrder?: boolean } = {},
 ): ReceiptEvidenceAudit {
-  // This exception is intentionally available only to the server-owned
-  // pasted-JSON path. File-backed manual corrections still need evidence for
-  // every printed field, even if their store happens to be Amazon.
+  // This exception is intentionally available only to submitted JSON without a
+  // scan: a pasted order, or an order email whose stored text contains the order
+  // number and total (allowsStructuredOrder in job-context.ts). Other file-backed JSON
+  // still needs evidence for every printed field, even if its store is Amazon.
   if (options.allowStructuredAmazonOrder && isAmazonEmailOrder(parsed)) {
     return { ok: true, issues: [] };
   }

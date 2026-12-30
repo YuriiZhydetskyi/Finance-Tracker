@@ -422,6 +422,11 @@ alter table public.receipts enable trigger trg_receipts_canonical_store;
 update public.product_match_rules
    set store_key = public.normalize_product_match_key('Netto Marken-Discount')
  where store_key = public.normalize_product_match_key('Netto');
+-- список покупок: тригери самі перепишуть назву на канонічну
+update public.shopping_list_items set preferred_store = preferred_store where preferred_store is not null;
+update public.shopping_store_preferences set stores = stores;
+update public.store_opening_hours set store = store;
+update public.store_hours_exceptions set store = store where store is not null;
 commit;
 ```
 
@@ -575,6 +580,21 @@ npx supabase functions deploy process-receipt-imports --no-verify-jwt
 `process-receipt-imports` треба передеплоїти разом із нею, бо воркер має вміти читати
 текстові документи (`text/plain`). Налаштування на боці Google описане в
 [gmail-import.md](gmail-import.md).
+
+## Увімкнути Claude, Drive, Telegram і список покупок
+
+Потрібні міграції `20261229100000`–`20261229130000` і функції `ingest-email-receipts`,
+`process-receipt-imports`, `agent-api`, `agent-dispatch`, `telegram-webhook`. Порядок обов’язковий:
+спершу `db push`, потім функції, потім фронтенд. `deploy.yml` робить саме так.
+
+Далі по черзі, кожен крок працює окремо:
+
+1. Google Drive і нова версія скрипта: [gmail-import.md](gmail-import.md).
+2. Токен, хмарне середовище й промпт для Claude: [agent.md](agent.md).
+3. Telegram-бот і автоматичний запуск Claude: [notifications.md](notifications.md).
+
+Нові секрети функцій: `TELEGRAM_BOT_TOKEN`, `CLAUDE_FIRE_URL`, `CLAUDE_FIRE_TOKEN`. Без них відповідна
+частина мовчить, решта працює. Після зміни токена бота webhook треба зареєструвати ще раз.
 
 ## Заголовки безпеки
 
