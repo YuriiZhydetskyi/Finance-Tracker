@@ -259,6 +259,19 @@ describe('cards', () => {
     expect(JSON.stringify(json().results)).toContain('invalid_card');
   });
 
+  it('groups cards under the batch the cards were saved in', async () => {
+    const deps = fakeDeps({ rpcs: { group_agent_cards: () => ({ added: ['c1', 'c2'] }) } });
+    const { code } = await ft(['cards', 'group', 'p1', 'c1', 'c2'], { fake: deps });
+    expect(code).toBe(0);
+    expect(deps.argsOf('group_agent_cards')[0]).toEqual({
+      p_product_id: 'p1',
+      p_card_ids: ['c1', 'c2'],
+      p_batch: expect.stringMatching(/^web-\d{4}-\d{2}-\d{2}$/),
+      p_dry_run: false,
+    });
+    expect((await ft(['cards', 'group', 'p1'])).code).toBe(1);
+  });
+
   it('attaches either an inbox file or a file from disk', async () => {
     const { code } = await ft(['cards', 'photo', 'c1', '--kind', 'front']);
     expect(code).toBe(1);

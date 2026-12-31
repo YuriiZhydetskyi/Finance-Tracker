@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { ErrorDetails } from '@/shared/ui/ErrorDetails';
 import { PageTitle } from '@/shared/ui/PageTitle';
+import { PurchaseCardChoices } from '@/features/packaged-products';
 import { useReceipt, EditReceiptForm, ReceiptPhoto } from '@/features/receipts';
 
 export const Route = createFileRoute('/_authed/edit/$id')({
@@ -40,6 +41,9 @@ function EditView() {
           photoPath={query.data.receipt.photo_path}
           photoUrl={query.data.receipt.photo_url}
         />
+      )}
+      {query.isSuccess && query.data && (
+        <PurchaseCardChoices receiptId={id} items={query.data.items} />
       )}
       {query.isSuccess && query.data && (
         <EditReceiptForm receipt={query.data.receipt} items={query.data.items} />

@@ -4,6 +4,7 @@ import { categoriesQueryKey } from '@/features/categories/api/use-categories';
 import {
   packagedProductsQueryKey,
   packagingCandidatesQueryKey,
+  receiptCardChoicesQueryKey,
 } from '@/features/packaged-products/api/packaged-products-query-keys';
 import { productsQueryKey } from '@/features/products/api/use-products';
 import {
@@ -30,6 +31,7 @@ const derivedKeys: Record<string, QueryKey> = {
   'stats category details': [...statsCategoryDetailsQueryKey, {}, {}],
   'waste items': [...wasteItemsQueryKey, { filters: { showFullyWasted: false } }],
   'packaging candidates': [...packagingCandidatesQueryKey, '', null, null, '2026-09-27', 200],
+  'flavour choices': [...receiptCardChoicesQueryKey, 'r1'],
   'packaging queue summary': [...packagingCandidatesQueryKey, 'summary', '', '2026-09-27'],
 };
 

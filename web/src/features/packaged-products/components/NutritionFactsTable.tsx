@@ -1,17 +1,6 @@
-import { NUTRIENT_GRAM_KEYS, type NutrientGramKey } from '@finance-tracker/domain';
+import { NUTRIENT_GRAM_KEYS } from '@finance-tracker/domain';
 import type { PackagedProductRow } from '../types';
-
-const GRAM_LABELS: Record<NutrientGramKey, string> = {
-  fat_g: 'Жири',
-  saturated_fat_g: 'з них насичені',
-  carbohydrate_g: 'Вуглеводи',
-  sugars_g: 'з них цукри',
-  fibre_g: 'Клітковина',
-  protein_g: 'Білки',
-  salt_g: 'Сіль',
-};
-
-const INDENTED = new Set<NutrientGramKey>(['saturated_fat_g', 'sugars_g']);
+import { GRAM_LABELS, INDENTED_NUTRIENTS } from '../utils/label-names';
 
 function formatGrams(value: number | null): string {
   if (value == null) return '—';
@@ -52,7 +41,7 @@ export function NutritionFactsTable({ product }: Props) {
             <tr key={key}>
               <th
                 scope="row"
-                className={`py-1.5 text-left font-medium text-slate-800 ${INDENTED.has(key) ? 'pl-4 font-normal text-slate-600' : ''}`}
+                className={`py-1.5 text-left font-medium text-slate-800 ${INDENTED_NUTRIENTS.has(key) ? 'pl-4 font-normal text-slate-600' : ''}`}
               >
                 {GRAM_LABELS[key]}
               </th>

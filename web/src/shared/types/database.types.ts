@@ -522,6 +522,42 @@ export type Database = {
           },
         ];
       };
+      item_card_choices: {
+        Row: {
+          created_at: string;
+          item_id: string;
+          packaged_product_id: string;
+          qty: number;
+        };
+        Insert: {
+          created_at?: string;
+          item_id: string;
+          packaged_product_id: string;
+          qty: number;
+        };
+        Update: {
+          created_at?: string;
+          item_id?: string;
+          packaged_product_id?: string;
+          qty?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'item_card_choices_item_id_fkey';
+            columns: ['item_id'];
+            isOneToOne: false;
+            referencedRelation: 'items';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'item_card_choices_packaged_product_id_fkey';
+            columns: ['packaged_product_id'];
+            isOneToOne: false;
+            referencedRelation: 'packaged_products';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       items: {
         Row: {
           category: string;
@@ -1040,6 +1076,45 @@ export type Database = {
           },
         ];
       };
+      product_card_options: {
+        Row: {
+          agent_batch: string | null;
+          created_at: string;
+          id: number;
+          packaged_product_id: string;
+          product_id: string;
+        };
+        Insert: {
+          agent_batch?: string | null;
+          created_at?: string;
+          id?: never;
+          packaged_product_id: string;
+          product_id: string;
+        };
+        Update: {
+          agent_batch?: string | null;
+          created_at?: string;
+          id?: never;
+          packaged_product_id?: string;
+          product_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'product_card_options_packaged_product_id_fkey';
+            columns: ['packaged_product_id'];
+            isOneToOne: false;
+            referencedRelation: 'packaged_products';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'product_card_options_product_id_fkey';
+            columns: ['product_id'];
+            isOneToOne: false;
+            referencedRelation: 'products';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       product_families: {
         Row: {
           aliases: string[];
@@ -1192,6 +1267,7 @@ export type Database = {
       };
       product_merge_log: {
         Row: {
+          card_options: Json;
           drop_id: string;
           drop_row: Json;
           id: number;
@@ -1207,6 +1283,7 @@ export type Database = {
           rule_keys: Json;
         };
         Insert: {
+          card_options?: Json;
           drop_id: string;
           drop_row: Json;
           id?: never;
@@ -1222,6 +1299,7 @@ export type Database = {
           rule_keys?: Json;
         };
         Update: {
+          card_options?: Json;
           drop_id?: string;
           drop_row?: Json;
           id?: never;
@@ -2206,6 +2284,17 @@ export type Database = {
       };
     };
     Views: {
+      v_item_card_shares: {
+        Row: {
+          item_id: string | null;
+          packaged_product_id: string | null;
+          product_id: string | null;
+          qty: number | null;
+          receipt_id: string | null;
+          source: string | null;
+        };
+        Relationships: [];
+      };
       v_packaging_link_targets: {
         Row: {
           brand: string | null;
@@ -2670,6 +2759,15 @@ export type Database = {
         Returns: boolean;
       };
       finish_agent_run: { Args: { p_run_id: string; p_summary: string }; Returns: undefined };
+      group_agent_cards: {
+        Args: {
+          p_batch: string;
+          p_card_ids: string[];
+          p_dry_run?: boolean;
+          p_product_id: string;
+        };
+        Returns: Json;
+      };
       is_allowed_user: { Args: never; Returns: boolean };
       is_deposit_product: {
         Args: { p_category: string; p_name: string };
@@ -3074,6 +3172,10 @@ export type Database = {
           isOneToOne: false;
           isSetofReturn: true;
         };
+      };
+      set_item_card_choices: {
+        Args: { p_choices: Json; p_item_id: string };
+        Returns: undefined;
       };
       set_email_import_recognition_mode: {
         Args: { p_id: string; p_recognition_mode: string };

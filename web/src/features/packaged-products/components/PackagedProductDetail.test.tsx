@@ -50,6 +50,7 @@ vi.mock('../api/use-update-attributes-mutation', () => ({
     ...mocks.attributesState,
   }),
 }));
+vi.mock('./CardGroupsList', () => ({ CardGroupsList: () => null }));
 vi.mock('./NutritionFactsTable', () => ({ NutritionFactsTable: () => null }));
 vi.mock('./PackagingPhotoGallery', () => ({ PackagingPhotoGallery: () => null }));
 vi.mock('./PackagingPhotoUploader', () => ({ PackagingPhotoUploader: () => null }));

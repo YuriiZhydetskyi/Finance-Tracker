@@ -62,15 +62,17 @@ export function usePackagedProducts() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('packaged_products')
-        .select(`${ROW_COLUMNS}, packaged_product_photos(count), products(count)`)
+        .select(
+          `${ROW_COLUMNS}, packaged_product_photos(count), products(count), product_card_options(count)`,
+        )
         .order('name');
       if (error) throw error;
       return data.map((row) => {
-        const { packaged_product_photos, products, ...rest } = row;
+        const { packaged_product_photos, products, product_card_options, ...rest } = row;
         return {
           ...narrowRow(rest),
           photos_count: embeddedCount(packaged_product_photos),
-          store_labels_count: embeddedCount(products),
+          store_labels_count: embeddedCount(products) + embeddedCount(product_card_options),
         };
       });
     },

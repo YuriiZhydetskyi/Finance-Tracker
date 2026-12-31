@@ -246,7 +246,7 @@ export const COMMANDS = {
     notes: [
       '--todo lookup: only what nobody has searched for yet.',
       '--todo photo: searched without success and not asked for yet, while its store has room.',
-      'lookups and photo_request show what was tried already.',
+      'lookups and photo_request show what was tried already; the note of an ambiguous one lists candidates.',
     ],
     options: {
       receipt: text,
@@ -276,6 +276,7 @@ export const COMMANDS = {
     notes: [
       'A web card logs "found" itself for the products it links.',
       'not_needed (--source none): no card and no photo for it, ever. It leaves every --todo list.',
+      'ambiguous: only when the possible products have no source. Several with a source: "cards group".',
     ],
     options: { source: text, outcome: text, query: text, url: text, note: text },
     required: ['source', 'outcome'],
@@ -373,11 +374,32 @@ export const COMMANDS = {
       return { results, saved: results.length - failed, failed };
     },
   },
+  'cards group': {
+    group: 'cards',
+    usage: '<product_id> <card_id> [<card_id> …] [--batch <tag>] [--dry-run]',
+    summary:
+      'Several flavours under one receipt name: the cards it may be. The owner then picks per purchase, and until then the average counts.',
+    notes: [
+      'Save every card first, without --link. A group has at least 2 cards; more can be added later.',
+      'It settles the product like a linked card: no further lookup, no photo request.',
+      'Every card of the group counts against "links" of the day.',
+      'The default batch is web-<today>, the one of the cards, so one undo takes both back.',
+    ],
+    options: { batch: text, 'dry-run': flag },
+    positionals: [2, 21],
+    run: ({ api, args: [productId, ...cardIds], options }) =>
+      api.call('card_group', {
+        product_id: productId,
+        card_ids: cardIds,
+        batch: options.batch ?? `web-${today()}`,
+        ...(options['dry-run'] ? { dry_run: true } : {}),
+      }),
+  },
   'cards undo': {
     group: 'cards',
     usage: '<batch> [--confirm]',
     summary:
-      'Remove the cards of one batch that nobody changed since, and its links to other cards. Without --confirm: a preview.',
+      'Remove the cards of one batch that nobody changed since, its groups and its links to other cards. Without --confirm: a preview.',
     notes: ['Only when the owner asks for it. Never part of the routine.'],
     options: { confirm: flag },
     positionals: [1, 1],

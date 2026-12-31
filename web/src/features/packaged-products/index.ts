@@ -9,6 +9,7 @@ export { PackagingQueueScopeBar } from './components/PackagingQueueScopeBar';
 export { PackagedProductJsonImportDialog } from './components/PackagedProductJsonImportDialog';
 export type { ImportedPackagedProduct } from './components/PackagedProductJsonImportDialog';
 export { LinkStoreProductDialog } from './components/LinkStoreProductDialog';
+export { PurchaseCardChoices } from './components/PurchaseCardChoices';
 export { ReviewFilterToggle } from './components/ReviewFilterToggle';
 export { filterCatalogue, needsReview } from './utils/catalogue-filter';
 export { filterSkippedProducts } from './utils/packaging-skip-reasons';

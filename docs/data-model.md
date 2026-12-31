@@ -463,7 +463,7 @@ ADR-0033, міграція `20261027120200_merge_products.sql`.
 
 - `product_merge_log` — журнал злиттів: `keep_id`, `drop_id`, `keep_before` / `drop_row` (jsonb обох
   рядків до злиття), `item_ids`, `price_ids`, `rule_keys` (що перенесено), `item_taxonomy` (знімок
-  family/variant кожної покупки), `resolution`, `merged_by`, `merged_at`, `reverted_at`. Часткова
+  family/variant кожної покупки), `card_options` (група карток `drop`), `resolution`, `merged_by`, `merged_at`, `reverted_at`. Часткова
   унікальність на `drop_id where reverted_at is null`. RLS allowlist; `select, insert, update`, без `delete`.
 - `merge_products(p_keep_id, p_drop_id, p_dry_run default true, p_resolution default '{}') → jsonb`:
   `security invoker`. Сухий прогін повертає `{status:'dry_run', will_move, result, conflicts}`;
@@ -475,6 +475,8 @@ ADR-0033, міграція `20261027120200_merge_products.sql`.
   відновленням знімка таксономії другим `UPDATE`), видалення, лише потім поля survivor.
 - `unmerge_product(p_log_id) → jsonb`: відновлює survivor, повертає видалений рядок і лише записане
   в журналі; `already_reverted` на повторний виклик.
+- Групи карток (ADR-0041) об’єднуються; група проти картки чи «Без упаковки» це блокуючий конфлікт
+  `packaged_product_id`.
 - `merge_duplicate_products(p_dry_run default true)` повертає таблицю `(tier, keep_id, drop_id,
 store_name, identity_key, status, detail)`: рівень 1 — той самий канонічний магазин і код, рівень 2 —
   той самий канонічний магазин і нормалізована назва без кодів. `status`: `would_merge` / `merged` /
@@ -502,7 +504,7 @@ product_name, store, category, reason, purchases_count)`: рядки без ка
 ```sql
 public.save_receipt_bundle(
   p_receipt             jsonb,                   -- Receipt (усі колонки receipts)
-  p_items               jsonb,                   -- Item[] + price_id (ULID знімка ціни)
+  p_items               jsonb,                   -- Item[] + price_id (ULID знімка ціни), replaces_item_id
   p_new_products        jsonb default '[]',      -- Product[] для створення
   p_product_backfills   jsonb default '[]',      -- { id, store_product_code }[]
   p_product_enrichments jsonb default '[]',      -- { id, product_family_id?, product_variant_id?, brand?, is_organic? }[]
@@ -522,6 +524,8 @@ public.save_receipt_bundle(
   чека немає — помилка `P0002`. `UPDATE` іде до вставки позицій, бо тригер
   `apply_product_match_rule()` читає `receipts.source` і пропускає правила для
   `edit`.
+- Вибір смаку (ADR-0041): позиція з `replaces_item_id` (старий `items.id`) отримує `item_card_choices`
+  старої, якщо їх сума не більша за нову кількість.
 - Enrichment: ключ присутній зі значенням `null` → колонка стає `null`;
   ключ відсутній → значення не змінюється.
 - Знімки цін будуються з рядків `items` **після** BEFORE-тригерів (правило
@@ -668,12 +672,50 @@ alter table public.products
 
 `items` **не** має власного FK на `packaged_products`: пакований товар це ідентичність SKU, а не рішення на момент покупки. Обґрунтування й готовий backfill — в ADR-0027.
 
+## Група карток: одна назва, кілька смаків
+
+Міграція `20261231100000_product_card_options.sql` ([ADR-0041](decisions/0041-product-card-options.md)).
+
+```sql
+create table public.product_card_options (       -- якими картками може бути товар
+  id                   bigint generated always as identity primary key,
+  product_id           text not null references public.products(id) on delete cascade,
+  packaged_product_id  text not null references public.packaged_products(id) on delete cascade,
+  agent_batch          text,                     -- пакет агента, за ним працює скасування
+  created_at           timestamptz not null default now(),
+  unique (product_id, packaged_product_id)
+);
+
+create table public.item_card_choices (          -- чим була покупка, поштучно
+  item_id              text not null references public.items(id) on delete cascade,
+  packaged_product_id  text not null references public.packaged_products(id) on delete cascade,
+  qty                  numeric(10, 3) not null check (qty > 0),
+  created_at           timestamptz not null default now(),
+  primary key (item_id, packaged_product_id)
+);
+```
+
+RLS allowlist; `authenticated` має `select, insert, delete`.
+
+- **`v_item_card_shares`** (`security_invoker`): `item_id, receipt_id, product_id,
+packaged_product_id, qty, source`. Єдине джерело для будь-якого підрахунку поживності. Лише рядки з
+  `total_orig > 0`; кількості рядка дають `items.qty`. `source`: `chosen` (вибрано), `linked` (власна
+  картка товару: єдина або «зазвичай цей»), `average` (порівну між картками групи). `NULL` у поживності
+  картки це «невідомо», не нуль. Вибір, якого вже немає серед варіантів товару, ігнорується.
+- **`set_item_card_choices(p_item_id, p_choices)`** замінює вибір: `[{card_id, qty}]`, лише варіанти
+  товару, разом не більше `items.qty`; `[]` робить покупку знову невідомою.
+- **`group_agent_cards(p_product_id, p_card_ids, p_batch, p_dry_run)`** лише для `service_role`.
+- Показ «на 100 г/мл» рахує
+  [`packages/domain/src/card-shares.ts`](../packages/domain/src/card-shares.ts).
+- Товар із групою не входить у `v_packaging_link_targets`, тобто в жодну чергу; тригер
+  `trg_product_card_options_close_photo_request` закриває відкрите прохання про фото.
+
 ## Функції черги фотографування
 
 Усі `language sql stable security invoker set search_path = ''` (view — `security_invoker = on`), тож RLS викликача лишається в силі. Міграції `20260912072151_packaging_queue_functions.sql` і `20261027090000_packaging_queue_deposits_and_recency.sql`:
 
 - `is_deposit_product(p_category, p_name)` — `immutable`: `true`, якщо категорія `Pfand` або ім’я містить `pfand`/`leergut` (без урахування регістру).
-- view `v_packaging_link_targets` (`20261030120000`) — рядки, до яких ще можна прив’язати картку: `packaged_product_id is null`, не `is_deposit_product`, і не «лише від’ємні позиції» (є `items.total_orig < 0` і немає `> 0`); колонка `packaging_not_applicable` показує позначку «Без упаковки». Рядок без позицій і рядок із нульовою сумою лишаються.
+- view `v_packaging_link_targets` (`20261030120000`) — рядки, до яких ще можна прив’язати картку: `packaged_product_id is null`, немає групи карток (ADR-0041), не `is_deposit_product`, і не «лише від’ємні позиції» (є `items.total_orig < 0` і немає `> 0`); колонка `packaging_not_applicable` показує позначку «Без упаковки». Рядок без позицій і рядок із нульовою сумою лишаються.
 - view `v_packaging_queue_products` — єдине визначення «рядок потребує картки»: `v_packaging_link_targets` без позначених рядків (`packaging_not_applicable = false`).
 - `search_packaging_candidates(p_query, p_categories, p_stores, p_date_from, p_date_to, p_limit, p_offset, p_last_purchased_since, p_include_not_applicable)` — рядки view без картки; з `p_include_not_applicable = true` (за замовчуванням `false`) і позначені «Без упаковки» (це потрібно перегляду імпорту картки, щоб прив’язати картку з цінника до вже позначеного, наприклад вагового, рядка), **найновіша остання покупка зверху** (кластер одного товару впорядковано за найновішою покупкою групи, рядки без покупок — в кінці). `p_last_purchased_since` залишає лише рядки з останньою покупкою не раніше цієї дати; `group_purchases_count` для підказки «купувався і в інших магазинах» рахується до цього відсікання. Повертає `receipt_labels` (дослівні `items.raw_product_name`) і `group_key` = `normalize_product_search(brand || ' ' || name)`, щоб той самий товар із двох магазинів утворював одну задачу сфотографувати. `group_purchases_count` — покупки всього кластера, `other_store_purchases_count` (ADR-0034, `20261027120600`) — лише покупки в **інших канонічних магазинах** (`canonical_store_name(store)`); підказка «купувався і в інших магазинах» показується тільки коли це число більше нуля. Обидві цифри рахуються до відсікання вікном. Пошук через `strpos`, не `LIKE`.
 - `packaging_queue_summary(p_query, p_last_purchased_since)` — `total_count` (усі збіги) і `recent_count` (останні покупки не раніше дати; усі, якщо дата `null`) для того самого набору, що й список. Значок на головній показує `recent_count`.
@@ -703,7 +745,7 @@ RPC для браузера (allowlist): `create_agent_token(p_id, p_label)` п�
 
 Що лишилося зробити: `agent_products_todo()` дає товарам без картки стан `lookup` (ще не шукали), `photo` (шукали без успіху, прохання немає), `photo_later` (те саме, але магазин уже має п’ять прохань) або `null` (залагоджено). `agent_work_summary()` за ним перелічує чеки останнього тижня з такими товарами, хто б їх не зберіг. `agent_import_file_open(file)` визначає, які файли імпорту відкриті агенту; `submit_agent_receipt_json` приймає ті самі.
 
-Головні RPC для `service_role`: `start_agent_run` / `finish_agent_run`, `agent_submit_receipt` / `agent_reject_receipt` (ліміт + RPC прийому чеків), `agent_products_without_card`, `save_agent_card` (створює картку або заповнює лише порожні поля, `p_dry_run`), `reserve_agent_photo_upload` / `release_agent_photo_upload`, `attach_agent_card_photo`, `undo_agent_card_batch` (типово лише показує), `request_product_photos`. Помилки мають SQLSTATE `PT4xx`, який PostgREST перетворює на HTTP-статус.
+Головні RPC для `service_role`: `start_agent_run` / `finish_agent_run`, `agent_submit_receipt` / `agent_reject_receipt` (ліміт + RPC прийому чеків), `agent_products_without_card`, `save_agent_card` (створює картку або заповнює лише порожні поля, `p_dry_run`), `reserve_agent_photo_upload` / `release_agent_photo_upload`, `attach_agent_card_photo`, `group_agent_cards` (група варіантів, ADR-0041), `undo_agent_card_batch` (типово лише показує), `request_product_photos`. Помилки мають SQLSTATE `PT4xx`, який PostgREST перетворює на HTTP-статус.
 
 ---
 

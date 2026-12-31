@@ -29,7 +29,9 @@ python3 tools/agent/read-barcodes.py /tmp/ft/inbox/*
    its value, so add a review note such as «На етикетці 439 ккал, на картці 450: перевір».
 5. **Find the bought product**: `ft products --query <words>`, also `--store`. Link it (`--link`) only when
    the receipt name, the shop and the date make it certain. Two candidates: do not link, and name
-   both in a review note.
+   both in a review note. If the product has a group (`one_of_group` in `ft cards search`) or the
+   receipt name covers several flavours, add the card with `ft cards group` instead of `--link`: see
+   "Several fit: a group" in [product-cards-web](../product-cards-web/SKILL.md).
 6. **Save, attach, finish the file**:
 
    ```bash
