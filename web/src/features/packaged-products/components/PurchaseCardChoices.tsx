@@ -108,7 +108,7 @@ function PurchaseLine({ item, group, shares }: LineProps) {
         </ul>
 
         <label className="mt-2 block text-xs text-slate-600">
-          Якщо не вибрано, рахувати як (для всіх покупок цього товару)
+          Якщо не вибрано, рахувати як (для всіх покупок цього товару){' '}
           <select
             className="mt-1 block h-10 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900"
             value={group.usual_card?.id ?? ''}
@@ -145,7 +145,9 @@ type Props = Readonly<{ receiptId: string; items: Line[] }>;
  */
 export function PurchaseCardChoices({ receiptId, items }: Props) {
   const lines = items.filter((item) => item.product_id != null && item.total_orig > 0);
-  const productIds = [...new Set(lines.map((item) => item.product_id!))].sort();
+  const productIds = [...new Set(lines.map((item) => item.product_id!))].sort((a, b) =>
+    a.localeCompare(b),
+  );
   const query = useReceiptCardChoices(receiptId, productIds);
 
   if (query.isError) {
