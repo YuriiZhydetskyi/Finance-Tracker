@@ -60,3 +60,4 @@
 | [0038](0038-telegram-notifications-and-claude-wakeup.md) | Сповіщення в Telegram і пробудження Claude | accepted | Schema / Edge Functions / UI |
 | [0039](0039-shopping-list.md) | Спільний список покупок: викреслення за чеком, де купувати | accepted | Schema / Domain / UI |
 | [0040](0040-household-settlement.md) | Хто кому винен: взаєморозрахунки за `consumed_by`, повернення готівкою | accepted | Schema / Domain / UI |
+| [0041](0041-product-card-options.md) | Одна назва в чеку, кілька смаків: група карток, вибір на покупці, середнє | accepted | Schema / Domain / UI |

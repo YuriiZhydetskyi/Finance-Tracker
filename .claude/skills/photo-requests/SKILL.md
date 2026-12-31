@@ -16,6 +16,9 @@ clothes, household goods without a list of contents, one-off purchases that will
 Settle them, otherwise every run offers them again:
 `ft lookup <product_id> --source none --outcome not_needed`.
 
+**Several flavours under one name** need no photo when each has a page: make a group instead, see
+[product-cards-web](../product-cards-web/SKILL.md). Ask only when the flavours cannot be found.
+
 **How many**: at most five open requests per shop, those bought most often (`purchases_count`) first.
 The app refuses more, and never asks again for what the owner dismissed.
 
@@ -33,8 +36,8 @@ ft photos request /tmp/ft/requests.json
 ]
 ```
 
-- `reason`: one short Ukrainian sentence for a person holding the package. Not «ambiguous», but «Є два
-  смаки, з чека не видно, який саме».
+- `reason`: one short Ukrainian sentence for a person holding the package. Not «ambiguous», but «Є кілька
+  смаків, і сторінок у них немає».
 - `shots`: only what is missing. Usually `nutrition`, `ingredients` and `barcode`; `front` when the name
   or flavour is unclear; `back` when everything is on one side.
 
@@ -52,6 +55,6 @@ ft notify --kind photo_request --title "Сфотографуй етикетки:
 exactly once. The body lists shop and products, one per line, with the shots in plain words («таблиця
 поживності, склад, штрихкод»). Leave out prices, ids and explanations about lookups.
 
-A request closes by itself when the product gets a card. Close one that became pointless in another
+A request closes by itself when the product gets a card or a group. Close one that became pointless in another
 way with `ft photos resolve <request_id> --status dismissed`: it is never asked again.
 `--status done` means photographed; without a card the product may be asked for again.

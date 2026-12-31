@@ -6,6 +6,7 @@ import {
   packagedProductStoreLabelsQueryKey,
   packagedProductsQueryKey,
   packagingCandidatesQueryKey,
+  receiptCardChoicesQueryKey,
 } from './packaged-products-query-keys';
 
 function invalidateAll(
@@ -15,6 +16,7 @@ function invalidateAll(
   void queryClient.invalidateQueries({ queryKey: packagingCandidatesQueryKey });
   void queryClient.invalidateQueries({ queryKey: packagedProductsQueryKey });
   void queryClient.invalidateQueries({ queryKey: productsQueryKey });
+  void queryClient.invalidateQueries({ queryKey: receiptCardChoicesQueryKey });
   if (packagedProductId) {
     void queryClient.invalidateQueries({
       queryKey: packagedProductStoreLabelsQueryKey(packagedProductId),
@@ -24,7 +26,7 @@ function invalidateAll(
 
 export type LinkStoreProductVars = {
   productIds: string[];
-  /** null unlinks, returning the labels to the photographing queue. */
+  /** null unlinks: back to the photographing queue, or to the average of its group (ADR-0041). */
   packagedProductId: string | null;
 };
 

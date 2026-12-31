@@ -6,6 +6,7 @@ import { wrapError } from '@/shared/utils/wrap-error';
 import {
   packagedProductQueryKey,
   packagedProductsQueryKey,
+  receiptCardChoicesQueryKey,
   packagingCandidatesQueryKey,
 } from './packaged-products-query-keys';
 import type { PackagedProductRow } from '../types';
@@ -36,6 +37,7 @@ export function useUpdatePackagedProductMutation() {
     onSuccess: (_void, { id }) => {
       void queryClient.invalidateQueries({ queryKey: packagedProductQueryKey(id) });
       void queryClient.invalidateQueries({ queryKey: packagedProductsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: receiptCardChoicesQueryKey });
     },
   });
 }
@@ -70,6 +72,7 @@ export function useDeletePackagedProductMutation() {
     onSuccess: (_void, { id }) => {
       void queryClient.invalidateQueries({ queryKey: packagedProductQueryKey(id) });
       void queryClient.invalidateQueries({ queryKey: packagedProductsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: receiptCardChoicesQueryKey });
       void queryClient.invalidateQueries({ queryKey: packagingCandidatesQueryKey });
       void queryClient.invalidateQueries({ queryKey: productsQueryKey });
     },

@@ -167,6 +167,18 @@ export const cardOps: Record<string, Op> = {
     run: saveCard,
   },
 
+  card_group: {
+    needsRun: (body) => body.dry_run !== true,
+    async run(ctx, body) {
+      return await rpc<object>(ctx, 'group_agent_cards', {
+        p_product_id: text(body, 'product_id', ID),
+        p_card_ids: textList(body, 'card_ids', 20),
+        p_batch: text(body, 'batch', BATCH),
+        p_dry_run: body.dry_run === true,
+      });
+    },
+  },
+
   card_photo: {
     needsRun: true,
     run: addPhoto,

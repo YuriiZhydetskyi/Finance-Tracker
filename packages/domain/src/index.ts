@@ -13,6 +13,7 @@ export * from './bank-statement';
 export * from './reconcile-statement';
 export * from './product-taxonomy';
 export * from './nutrition';
+export * from './card-shares';
 export * from './packaged-product-import';
 export * from './product-attributes';
 export * from './review-notes';

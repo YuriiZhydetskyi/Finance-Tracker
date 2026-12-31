@@ -5,3 +5,6 @@ export const packagedProductPhotosQueryKey = (id: string) =>
 export const packagedProductStoreLabelsQueryKey = (id: string) =>
   ['packaged-products', id, 'store-labels'] as const;
 export const packagingCandidatesQueryKey = ['packaging-candidates'] as const;
+export const packagedProductGroupsQueryKey = (id: string) =>
+  ['packaged-products', id, 'groups'] as const;
+export const receiptCardChoicesQueryKey = ['receipt-card-choices'] as const;

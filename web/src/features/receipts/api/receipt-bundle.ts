@@ -21,9 +21,11 @@ export type SaveItemInput = Omit<ItemInput, 'fx_rate_eur' | 'receipt_id'> &
   Pick<ProductInput, 'brand' | 'is_organic'> & {
     /** Set by the review form only after a person changes product metadata. */
     product_metadata_override?: boolean;
+    /** The saved row this one replaces on edit; what was chosen for it moves along (ADR-0041). */
+    replaces_item_id?: string | null;
   };
 
-export type BundleItem = Item & { price_id: string };
+export type BundleItem = Item & { price_id: string; replaces_item_id: string | null };
 
 export type ReceiptBundle = {
   items: BundleItem[];
@@ -90,6 +92,7 @@ export function buildReceiptBundle(args: {
       fx_rate_eur: args.fx_rate_eur,
     }),
     price_id: ulid(),
+    replaces_item_id: it.replaces_item_id ?? null,
   }));
   return {
     items,

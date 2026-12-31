@@ -152,6 +152,7 @@ export function EditReceiptForm({ receipt, items }: Props) {
           values.store === receipt.store,
         );
         return {
+          replaces_item_id: it.original_item_id ?? null,
           product_id: it.product_id ?? null,
           product_name: it.product_name,
           raw_product_name: it.raw_product_name,

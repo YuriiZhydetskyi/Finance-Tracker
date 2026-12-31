@@ -660,6 +660,27 @@ describe('cards', () => {
     ]);
   });
 
+  it('groups the cards one store product may stand for', async () => {
+    const answer = { product_id: 'p1', added: ['c1', 'c2'], already: [], group_size: 2 };
+    const fake = fakeDeps({ rpcs: { group_agent_cards: () => answer } });
+    const request = {
+      op: 'card_group',
+      product_id: 'p1',
+      card_ids: ['c1', 'c2', 'c1'],
+      batch: 'web-1',
+    };
+    expect((await call(fake, request)).answer).toEqual({ ok: true, ...answer });
+    expect(fake.argsOf('group_agent_cards')).toEqual([
+      { p_product_id: 'p1', p_card_ids: ['c1', 'c2'], p_batch: 'web-1', p_dry_run: false },
+    ]);
+    expect((await call(fake, { ...request, card_ids: 'c1' })).status).toBe(400);
+    expect((await call(fake, { ...request, batch: undefined })).status).toBe(400);
+
+    const idle = fakeDeps({ rpcs: { group_agent_cards: () => answer }, token: NO_RUN });
+    expect((await call(idle, request)).answer.error?.code).toBe('no_run');
+    expect((await call(idle, { ...request, dry_run: true })).status).toBe(200);
+  });
+
   it('keeps lookups to https addresses', async () => {
     const fake = fakeDeps({ rpcs: { log_product_lookups: () => 1 } });
     const entry = { product_id: 'p1', source: 'shop.example.com', outcome: 'blocked' };

@@ -22,7 +22,13 @@ type RpcArgs = {
     total_eur: number;
     created_at: string;
   };
-  p_items: { id: string; price_id: string; receipt_id: string; product_id: string | null }[];
+  p_items: {
+    id: string;
+    price_id: string;
+    receipt_id: string;
+    product_id: string | null;
+    replaces_item_id: string | null;
+  }[];
   p_new_products: { id: string; store: string }[];
   p_product_backfills: unknown[];
   p_product_enrichments: unknown[];
@@ -169,6 +175,24 @@ describe('useUpdateReceiptMutation', () => {
     expect(args.p_items[0]?.product_id).toBe(args.p_new_products[0]?.id);
     expect(args.p_items[0]?.price_id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
     expect(returned).toEqual({ receipt_id: RECEIPT_ID, items_count: 1 });
+  });
+
+  it('names the item each new row replaces, so the chosen flavour moves along', async () => {
+    const { Wrapper } = makeWrapper();
+    const { result } = renderHook(() => useUpdateReceiptMutation(), { wrapper: Wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        id: RECEIPT_ID,
+        existing,
+        receipt: receiptInput,
+        items: [{ ...items[0]!, replaces_item_id: 'old-item' }, items[0]!],
+      });
+    });
+
+    const saved = rpcArgs().p_items;
+    expect(saved.map((item) => item.replaces_item_id)).toEqual(['old-item', null]);
+    expect(saved[0]?.id).not.toBe('old-item');
   });
 
   it('re-resolves an edited store name to its canonical spelling', async () => {

@@ -11,8 +11,10 @@ description: How to fill packaged-product cards (nutrition, ingredients, allerge
 For every product from `ft products …`:
 
 1. **Look at what is known.** `lookups` lists earlier searches. Do not repeat a source that said
-   `not_found`, `ambiguous` or `undone`, or one that was `blocked` in the last 30 days. A product with
-   an open `photo_request` can still get a web card.
+   `not_found` or `undone`, or one that was `blocked` in the last 30 days. A product with
+   an open `photo_request` can still get a web card. The `note` of an `ambiguous` one lists the
+   candidates: make a group of them (below) instead of searching again. `--todo lookup` leaves those
+   products out; `ft products --query <words>` shows them.
 2. **Skip what needs no card**: loose produce, bakery and counter goods, weighed meat and cheese,
    deposits, bags, flowers, gift cards. Settle it once with
    `ft lookup <product_id> --source none --outcome not_needed`, and no run offers it again.
@@ -59,13 +61,38 @@ Receipt names are short and cut off. Brand, kind, **flavour or variety**, and **
 as far as the receipt shows them, and nothing may contradict.
 
 - One candidate fits and no other one could: match.
-- The receipt shows no flavour or size and there are several: `ambiguous`. Do not take the most popular
-  one.
+- The receipt shows no flavour or size and there are several: a group (next section). Do not take the
+  most popular one.
 - An own-brand product (Milsani, GUT&GÜNSTIG, ja!) matches only an entry of that own brand.
 - The price can support a match, it can never make one.
 - The ALDI page of the printed article number is the product itself. If its name does not fit the
-  receipt, the number was reused: `ambiguous`.
+  receipt, the number was reused: `not_found`.
 - A match with a small doubt: save it and put the doubt into `review_notes`. A real doubt: no card.
+
+## Several fit: a group
+
+One receipt name often covers a whole line of flavours, and the household buys different ones. Then the
+product gets a card for each of them, and the owner picks in the app which one a purchase was. Until
+then the app shows the average.
+
+1. Collect every flavour that fits the receipt name, the shop and what the receipt says about the size.
+   Each one must be a real product with its own page. No page, no card: never derive a flavour from
+   its neighbour.
+2. Save one card per flavour, **without `--link`**. Search the app first: a card can be in several
+   groups.
+3. Group them, under the batch of the cards:
+
+   ```bash
+   ft cards group <product_id> <card_id> <card_id> <card_id> --dry-run
+   ft cards group <product_id> <card_id> <card_id> <card_id>
+   ```
+
+- Different sizes of the same line may stand in one group, if the receipt does not tell them apart.
+- A group is for candidates that fit equally. If the receipt decides for one, link that one.
+- Every flavour is a card and a link of the day. Finish one product before the next; when the day's
+  number runs out, group what is saved (at least two) and add the rest another day with the same
+  command.
+- Only one of several has a page: no card. Log `ambiguous` with the candidates in `--note`.
 
 ## What may be stored
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { isValidGtin, type EuAllergen } from '@finance-tracker/domain';
+import { isValidGtin } from '@finance-tracker/domain';
 import { Button } from '@/shared/ui/Button';
 import { ErrorDetails } from '@/shared/ui/ErrorDetails';
 import { formatDate } from '@/shared/utils/format-date';
@@ -17,6 +17,7 @@ import { usePackagedProductReceiptHints } from '../api/use-receipt-hints';
 import { useUpdateAttributesMutation } from '../api/use-update-attributes-mutation';
 import { useUpdateReviewNotesMutation } from '../api/use-update-review-notes-mutation';
 import { AttributesPanel } from './AttributesPanel';
+import { CardGroupsList } from './CardGroupsList';
 import { NutritionFactsTable } from './NutritionFactsTable';
 import { PackagingPhotoGallery } from './PackagingPhotoGallery';
 import { PackagingPhotoUploader } from './PackagingPhotoUploader';
@@ -24,23 +25,7 @@ import { ReceiptHintsPanel } from './ReceiptHintsPanel';
 import { ReviewNotesPanel } from './ReviewNotesPanel';
 import { StoreLabelsTable } from './StoreLabelsTable';
 import type { PackagedProductRow } from '../types';
-
-const ALLERGEN_LABELS: Record<EuAllergen, string> = {
-  gluten: 'глютен',
-  crustaceans: 'ракоподібні',
-  eggs: 'яйця',
-  fish: 'риба',
-  peanuts: 'арахіс',
-  soybeans: 'соя',
-  milk: 'молоко',
-  nuts: 'горіхи',
-  celery: 'селера',
-  mustard: 'гірчиця',
-  sesame: 'кунжут',
-  sulphites: 'сульфіти',
-  lupin: 'люпин',
-  molluscs: 'молюски',
-};
+import { ALLERGEN_LABELS } from '../utils/label-names';
 
 const UNIT_LABELS = { pcs: 'шт', g: 'г', kg: 'кг', ml: 'мл', l: 'л' } as const;
 
@@ -253,6 +238,7 @@ export function PackagedProductDetail({ id }: Readonly<{ id: string }>) {
             }
           />
         )}
+        <CardGroupsList cardId={id} />
       </Section>
 
       <Section title="Фото упаковки">
