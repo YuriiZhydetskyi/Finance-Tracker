@@ -513,7 +513,6 @@ Reference: [`web/src/features/receipts/components/ReceiptCard.test.tsx`](../web/
 
 Перелічуємо, щоб майбутній-ти не починав з нуля. **НЕ** реалізовуй це поки не з'явиться явна потреба:
 
-- **Settlements** (хто кому винен) — окрема таблиця, новий ADR. Бере дані з `items.consumed_by` для агрегації.
 - **Bulk історичний імпорт** з банківських виписок CSV/PDF.
 - **Promote item → product** з backfill схожих історичних items (Recipe 5).
 - **Products management** сторінка для merge duplicates, rename canonical names.
