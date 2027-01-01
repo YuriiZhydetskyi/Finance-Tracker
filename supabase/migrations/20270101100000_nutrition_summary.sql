@@ -76,53 +76,48 @@ as $$
       from lines l
       left join public.v_item_card_shares s on s.item_id = l.id
       left join public.packaged_products k on k.id = s.packaged_product_id
+     -- The card's per-100 column and its package, brought to grams or millilitres.
+     cross join lateral (
+       select k.nutrition_basis = 'per_100_g' as per_gram,
+              k.package_unit in ('g', 'kg') as packed_by_weight,
+              case
+                when k.package_unit in ('g', 'ml') then k.package_size
+                when k.package_unit in ('kg', 'l') then k.package_size * 1000
+              end as size
+     ) pack
      -- Grams or millilitres bought, in the unit of the card's per-100 column. A
      -- unit that does not match that column stays unknown: no density is assumed.
      cross join lateral (
        select s.qty * l.factor * case
                 -- A fractional quantity on a receipt is a weight in kilograms.
-                when l.qty <> trunc(l.qty) then
-                  case when k.nutrition_basis = 'per_100_g' then 1000 end
-                when k.nutrition_basis = 'per_100_g' and k.package_unit = 'g' then k.package_size
-                when k.nutrition_basis = 'per_100_g' and k.package_unit = 'kg'
-                  then k.package_size * 1000
-                when k.nutrition_basis = 'per_100_ml' and k.package_unit = 'ml' then k.package_size
-                when k.nutrition_basis = 'per_100_ml' and k.package_unit = 'l'
-                  then k.package_size * 1000
-                when k.nutrition_basis = 'per_100_g' and k.package_size is null
+                when l.qty <> trunc(l.qty) then case when pack.per_gram then 1000 end
+                when pack.per_gram = pack.packed_by_weight then pack.size
+                when pack.per_gram and k.package_size is null
                      and l.product_id in (select product_id from weighed) then 1000
               end as amount
      ) a
   ),
   base as (
-    select p.*,
-           case
-             when p.card_id is null then 'no_card'
-             when not p.has_nutrition then 'no_nutrition'
-             when p.amount is null then 'no_amount'
-             else 'counted'
-           end as status
+    select p.*, p.has_nutrition and p.amount is not null as counted
       from (
         select parts.*, bool_or(has_nutrition) over (partition by item_id) as line_has_nutrition
           from parts
       ) p
      where p.is_food or p.line_has_nutrition
   ),
-  -- scope is 'total', 'month', 'category' or 'card'; key names the group inside it.
+  -- One row for the whole period, one per month and one per category.
   spending as (
-    select case
-             when grouping(month) = 0 then 'month'
-             when grouping(category) = 0 then 'category'
-             else 'total'
-           end as scope,
+    select grouping(month) = 0 as by_month,
+           grouping(category) = 0 as by_category,
            coalesce(month, category, '') as key,
            jsonb_build_object(
              'eur', round(coalesce(sum(eur), 0), 2),
-             'counted_eur', round(coalesce(sum(eur) filter (where status = 'counted'), 0), 2),
-             'no_card_eur', round(coalesce(sum(eur) filter (where status = 'no_card'), 0), 2),
-             'no_nutrition_eur',
-               round(coalesce(sum(eur) filter (where status = 'no_nutrition'), 0), 2),
-             'no_amount_eur', round(coalesce(sum(eur) filter (where status = 'no_amount'), 0), 2)
+             'counted_eur', round(coalesce(sum(eur) filter (where counted), 0), 2),
+             'no_card_eur', round(coalesce(sum(eur) filter (where card_id is null), 0), 2),
+             'no_nutrition_eur', round(coalesce(
+               sum(eur) filter (where card_id is not null and not has_nutrition), 0), 2),
+             'no_amount_eur', round(coalesce(
+               sum(eur) filter (where has_nutrition and amount is null), 0), 2)
            ) as data,
            min(purchased_on) as first_date,
            max(purchased_on) as last_date
@@ -130,12 +125,9 @@ as $$
      group by grouping sets ((), (month), (category))
   ),
   nutrient_sums as (
-    select case
-             when grouping(b.month) = 0 then 'month'
-             when grouping(b.category) = 0 then 'category'
-             when grouping(b.card_id) = 0 then 'card'
-             else 'total'
-           end as scope,
+    select grouping(b.month) = 0 as by_month,
+           grouping(b.category) = 0 as by_category,
+           grouping(b.card_id) = 0 as by_card,
            coalesce(b.month, b.category, b.card_id, '') as key,
            n.nutrient,
            sum(b.amount * n.per_100 / 100) as total,
@@ -147,42 +139,44 @@ as $$
        ('sugars_g', b.sugars_g), ('fibre_g', b.fibre_g),
        ('protein_g', b.protein_g), ('salt_g', b.salt_g)
      ) as n(nutrient, per_100)
-     where b.status = 'counted'
+     where b.counted
      group by grouping sets
        ((n.nutrient), (b.month, n.nutrient), (b.category, n.nutrient), (b.card_id, n.nutrient))
   ),
   nutrients as (
-    select scope, key,
+    select by_month, by_category, by_card, key,
            jsonb_object_agg(nutrient, jsonb_build_object(
              'total', round(total, 2),
              'known_eur', round(coalesce(known_eur, 0), 2))) as data
       from nutrient_sums
-     group by scope, key
+     group by by_month, by_category, by_card, key
   ),
   buckets as (
-    select s.scope, s.key, s.first_date, s.last_date,
+    select s.by_month, s.by_category, s.key, s.first_date, s.last_date,
            s.data || jsonb_build_object('nutrients', coalesce(n.data, '{}'::jsonb)) as data
       from spending s
-      left join nutrients n on n.scope = s.scope and n.key = s.key
+      left join nutrients n
+        on n.by_month = s.by_month and n.by_category = s.by_category
+       and not n.by_card and n.key = s.key
   ),
   cards as (
     select card_id, card_name, brand, nutrition_basis,
            sum(eur) as eur, sum(amount) as amount
       from base
-     where status = 'counted'
+     where counted
      group by card_id, card_name, brand, nutrition_basis
   )
   select jsonb_build_object(
     'totals', (
       select b.data || jsonb_build_object('first_date', b.first_date, 'last_date', b.last_date)
-        from buckets b where b.scope = 'total'),
+        from buckets b where not (b.by_month or b.by_category)),
     'months', coalesce((
       select jsonb_agg(b.data || jsonb_build_object('month', b.key) order by b.key)
-        from buckets b where b.scope = 'month'), '[]'::jsonb),
+        from buckets b where b.by_month), '[]'::jsonb),
     'categories', coalesce((
       select jsonb_agg(b.data || jsonb_build_object('category', b.key)
                        order by (b.data ->> 'eur')::numeric desc, b.key)
-        from buckets b where b.scope = 'category'), '[]'::jsonb),
+        from buckets b where b.by_category), '[]'::jsonb),
     'cards', coalesce((
       select jsonb_agg(jsonb_build_object(
                'card_id', c.card_id,
@@ -194,7 +188,7 @@ as $$
                'nutrients', coalesce(n.data, '{}'::jsonb))
              order by c.eur desc, c.card_id)
         from cards c
-        left join nutrients n on n.scope = 'card' and n.key = c.card_id), '[]'::jsonb)
+        left join nutrients n on n.by_card and n.key = c.card_id), '[]'::jsonb)
   );
 $$;
 

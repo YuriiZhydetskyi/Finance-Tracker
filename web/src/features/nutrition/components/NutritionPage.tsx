@@ -69,7 +69,8 @@ export function NutritionPage({ side, nutrient, onSideChange, onNutrientChange }
       </div>
 
       <StatsPeriodPicker />
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Чиї покупки">
+      <fieldset className="flex flex-wrap items-center gap-2">
+        <legend className="sr-only">Чиї покупки</legend>
         {[null, ...HOUSEHOLD_SIDES].map((option) => (
           <Button
             key={option ?? 'all'}
@@ -86,7 +87,7 @@ export function NutritionPage({ side, nutrient, onSideChange, onNutrientChange }
             ? 'Усе куплене, на всіх.'
             : 'Особисті покупки та частка спільних: навпіл або за відсотком у позначці.'}
         </p>
-      </div>
+      </fieldset>
 
       {content()}
     </div>

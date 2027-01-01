@@ -17,11 +17,14 @@ const rid = (n) => ULID(`R${n}`);
 const db = await createDatabaseBefore(MIGRATION);
 
 const addCard = (n, name, card = {}) => {
-  const columns = Object.keys(card);
+  const row = { id: cid(n), name, category: 'Солодке', ...card };
+  const columns = Object.keys(row).join(', ');
+  const places = Object.keys(row)
+    .map((_, i) => `$${i + 1}`)
+    .join(', ');
   return db.query(
-    `insert into public.packaged_products (id, name, category${columns.map((c) => `, ${c}`).join('')})
-     values ($1, $2, 'Солодке'${columns.map((_, i) => `, $${i + 3}`).join('')})`,
-    [cid(n), name, ...Object.values(card)],
+    `insert into public.packaged_products (${columns}) values (${places})`,
+    Object.values(row),
   );
 };
 const addProduct = (n, card) =>

@@ -107,7 +107,7 @@ export function NutrientBreakdown({ summary, range, nutrient, onNutrientChange }
       <div className="flex flex-wrap items-end justify-between gap-2">
         <h2 className="text-sm font-semibold text-slate-900">Звідки це</h2>
         <label className={FIELD_LABEL_CLASS} htmlFor="nutrition-nutrient">
-          Показник
+          <span>Показник</span>
           <select
             id="nutrition-nutrient"
             className={`mt-1 ${SELECT_CLASS}`}
