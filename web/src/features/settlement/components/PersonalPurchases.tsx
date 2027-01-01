@@ -4,7 +4,8 @@ import type { HouseholdSide } from '@finance-tracker/domain';
 import { formatDate } from '@/shared/utils/format-date';
 import { formatMoney } from '@/shared/utils/format-money';
 import type { PersonalPurchase } from '../api/use-personal-purchases';
-import { markText, monthText } from '../labels';
+import { monthText } from '@/shared/utils/format-month';
+import { markText } from '../labels';
 
 const PAGE_SIZE = 50;
 

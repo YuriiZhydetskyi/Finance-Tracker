@@ -1115,6 +1115,19 @@ create table public.settlement_payments (
 
 ---
 
+## Харчування купленого (ADR-0042)
+
+Міграція `20270101100000_nutrition_summary.sql`, таблиць не додає.
+
+RPC `nutrition_summary(p_date_from date, p_date_to date, p_side text)` (`security invoker`, лише
+`authenticated`) повертає jsonb `{totals, months, categories, cards}`. `p_side`: `his`, `hers` або
+`null` (усе). Кожна група має витрати `eur`, поділені на `counted_eur`, `no_card_eur`,
+`no_nutrition_eur` і `no_amount_eur`, та `nutrients`: `{total, known_eur}` на показник (ккал або
+грами; `total` є `null`, коли показника не вказує ніщо). `cards` має лише пораховані картки з
+купленою кількістю в г чи мл. Правила кількості описані в
+[ADR-0042](decisions/0042-nutrition-of-purchases.md); форму перевіряє
+[`packages/domain/src/nutrition-summary.ts`](../packages/domain/src/nutrition-summary.ts).
+
 ## Views: `v_stats_by_*`
 
 4 read-only view-и для дашборду на `/stats`. Усі з `security_invoker = on` — RLS успадковується з базових таблиць.
