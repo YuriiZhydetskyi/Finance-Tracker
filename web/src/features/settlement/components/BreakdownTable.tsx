@@ -1,7 +1,8 @@
 import type { SettlementSummary } from '@finance-tracker/domain';
 import { FIELD_LABEL_CLASS, SELECT_CLASS } from '@/shared/ui/select-classes';
 import { formatMoney } from '@/shared/utils/format-money';
-import { debtText, monthText, repaidText } from '../labels';
+import { monthText } from '@/shared/utils/format-month';
+import { debtText, repaidText } from '../labels';
 
 type Props = Readonly<{
   months: string[];

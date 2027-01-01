@@ -2870,6 +2870,10 @@ export type Database = {
           wakeups_pending: number;
         }[];
       };
+      nutrition_summary: {
+        Args: { p_date_from?: string; p_date_to?: string; p_side?: string };
+        Returns: Json;
+      };
       packaged_product_store_labels: {
         Args: { p_packaged_product_id: string };
         Returns: {
